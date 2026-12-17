@@ -78,6 +78,22 @@
     }
     .status-failed { text-align: center; padding: 40px; color: #999; }
     .loading { text-align: center; padding: 40px; color: #999; }
+    
+.empty-data {
+    padding: 30px 15px;
+    text-align: center;
+    color: #999;
+}
+
+.stale-notice {
+    padding: 10px 14px;
+    margin-bottom: 10px;
+    border-radius: 6px;
+    background: #fff7e6;
+    color: #ad6800;
+    font-size: 13px;
+}
+
   </style>
 </head>
 <body>
@@ -93,80 +109,392 @@
   </div>
 
   <script>
-    let hotData = null;
-    let currentSource = 'weibo';
+  
+/**
+ * 热搜前端数据管理
+ * 支持：
+ * 1. 五个平台切换
+ * 2. 自动刷新
+ * 3. 空数据处理
+ * 4. 历史缓存状态展示
+ * 5. 安全渲染，避免标题中的HTML被执行
+ */
 
-    async function loadData() {
-      try {
-        const resp = await fetch('data/hot.json?t=' + Date.now());
-        hotData = await resp.json();
-        document.getElementById('updateTime').textContent = 
-          '更新时间：' + hotData.update_time;
+let hotData = null;
+
+let currentSource = "weibo";
+
+const REFRESH_INTERVAL = 5 * 60 * 1000;
+
+
+/**
+ * 获取DOM元素
+ */
+function getElement(id) {
+    return document.getElementById(id);
+}
+
+
+/**
+ * 加载热搜数据
+ */
+async function loadData() {
+
+    const list = getElement("hotList");
+
+    if (!list) {
+        console.error("未找到 hotList 元素");
+        return;
+    }
+
+    try {
+
+        const response = await fetch(
+            "data/hot.json?t=" + Date.now(),
+            {
+                method: "GET",
+                cache: "no-store"
+            }
+        );
+
+        if (!response.ok) {
+            throw new Error(
+                "HTTP错误：" + response.status
+            );
+        }
+
+        const data = await response.json();
+
+        if (
+            !data ||
+            !data.sources ||
+            !data.status
+        ) {
+            throw new Error("热搜JSON结构异常");
+        }
+
+        hotData = data;
+
+        // 更新时间
+        const updateTime = getElement("updateTime");
+
+        if (updateTime) {
+
+            const staleCount = Object.values(
+                data.status
+            ).filter(
+                item => item.status === "stale"
+            ).length;
+
+            updateTime.textContent =
+                "更新时间：" +
+                (data.update_time || "未知") +
+                (
+                    staleCount > 0
+                    ? `（${staleCount}个平台使用历史数据）`
+                    : ""
+                );
+        }
+
+        // 默认选中第一个平台
+        if (!data.sources[currentSource]) {
+
+            currentSource = Object.keys(
+                data.sources
+            )[0] || "";
+        }
+
         renderTabs();
+
         renderList(currentSource);
-      } catch (e) {
-        document.getElementById('hotList').innerHTML = 
-          '<div class="status-failed">数据加载失败，请稍后刷新</div>';
-        console.error(e);
-      }
+
+    } catch (error) {
+
+        console.error(
+            "热搜数据加载失败：",
+            error
+        );
+
+        list.textContent =
+            "热搜数据加载失败，请稍后刷新";
+
     }
+}
 
-    function renderTabs() {
-      const tabs = document.getElementById('tabs');
-      tabs.innerHTML = '';
-      Object.keys(hotData.sources).forEach(key => {
-        const btn = document.createElement('button');
-        btn.className = 'tab-btn' + (key === currentSource ? ' active' : '');
-        btn.textContent = hotData.sources[key].name;
-        btn.onclick = () => {
-          currentSource = key;
-          renderTabs();
-          renderList(key);
-        };
-        tabs.appendChild(btn);
-      });
-    }
 
-    function renderList(sourceKey) {
-      const listEl = document.getElementById('hotList');
-      const source = hotData.sources[sourceKey];
-      const status = hotData.status[sourceKey];
+/**
+ * 渲染平台切换按钮
+ */
+function renderTabs() {
 
-      if (!source || status.status === 'failed') {
-        listEl.innerHTML = '<div class="status-failed">该数据源暂时不可用</div>';
+    const tabs = getElement("tabs");
+
+    if (!tabs || !hotData) {
         return;
-      }
+    }
 
-      if (source.items.length === 0) {
-        listEl.innerHTML = '<div class="status-failed">暂无数据</div>';
+    tabs.replaceChildren();
+
+    Object.keys(hotData.sources).forEach(key => {
+
+        const source = hotData.sources[key] || {};
+
+        const status = hotData.status[key] || {};
+
+        const button = document.createElement("button");
+
+        button.className =
+            "tab-btn" +
+            (
+                key === currentSource
+                ? " active"
+                : ""
+            );
+
+        button.textContent = source.name || key;
+
+        if (status.status === "failed") {
+
+            button.title = "数据源暂不可用";
+
+        } else if (status.status === "stale") {
+
+            button.title = "当前展示上一次成功的数据";
+
+        } else {
+
+            button.title = "实时数据";
+        }
+
+        button.addEventListener("click", () => {
+
+            currentSource = key;
+
+            renderTabs();
+
+            renderList(key);
+
+        });
+
+        tabs.appendChild(button);
+
+    });
+
+}
+
+
+/**
+ * 渲染热搜列表
+ */
+function renderList(sourceKey) {
+
+    const list = getElement("hotList");
+
+    if (!list || !hotData) {
         return;
-      }
-
-      listEl.innerHTML = source.items.map((item, idx) => {
-        const rankClass = idx === 0 ? 'top1' : idx === 1 ? 'top2' : idx === 2 ? 'top3' : '';
-        const heatStr = item.heat ? formatHeat(item.heat) : '';
-        const labelHtml = item.label ? `<span class="label">${item.label}</span>` : '';
-        return `
-          <div class="hot-item">
-            <div class="rank ${rankClass}">${item.rank}</div>
-            <div class="title">
-              <a href="${item.url}" target="_blank" rel="noopener">${item.title}</a>
-              ${labelHtml}
-            </div>
-            <div class="heat">${heatStr}</div>
-          </div>
-        `;
-      }).join('');
     }
 
-    function formatHeat(heat) {
-      if (heat >= 100000000) return (heat / 100000000).toFixed(1) + '亿';
-      if (heat >= 10000) return (heat / 10000).toFixed(1) + '万';
-      return heat;
+    list.replaceChildren();
+
+    const source =
+        hotData.sources[sourceKey] || {};
+
+    const status =
+        hotData.status[sourceKey] || {};
+
+    const items = Array.isArray(source.items)
+        ? source.items.filter(
+            item =>
+                item &&
+                String(item.title || "").trim()
+        )
+        : [];
+
+    // 无数据
+    if (items.length === 0) {
+
+        const empty = document.createElement("div");
+
+        empty.className = "empty-data";
+
+        empty.textContent =
+            status.status === "failed"
+            ? "该平台暂时无法获取数据"
+            : "暂无热搜数据";
+
+        list.appendChild(empty);
+
+        return;
     }
+
+    // 历史数据提示
+    if (status.status === "stale") {
+
+        const notice = document.createElement("div");
+
+        notice.className = "stale-notice";
+
+        notice.textContent =
+            "当前展示上次成功抓取的数据，最新抓取暂时失败";
+
+        list.appendChild(notice);
+    }
+
+    // 遍历热搜
+    items.forEach((item, index) => {
+
+        const row = document.createElement("div");
+
+        row.className = "hot-item";
+
+        // 排名
+        const rank = document.createElement("div");
+
+        rank.className =
+            "rank" +
+            (
+                index < 3
+                ? " top" + (index + 1)
+                : ""
+            );
+
+        rank.textContent = String(
+            item.rank || index + 1
+        );
+
+        // 标题
+        const titleBox = document.createElement("div");
+
+        titleBox.className = "title";
+
+        const title = document.createElement("a");
+
+        title.textContent = item.title;
+
+        const href = safeUrl(item.url);
+
+        if (href) {
+
+            title.href = href;
+
+            title.target = "_blank";
+
+            title.rel = "noopener noreferrer";
+
+        } else {
+
+            title.removeAttribute("href");
+
+        }
+
+        titleBox.appendChild(title);
+
+        // 标签
+        if (item.label) {
+
+            const label = document.createElement("span");
+
+            label.className = "label";
+
+            label.textContent = item.label;
+
+            titleBox.appendChild(label);
+        }
+
+        // 热度
+        const heat = document.createElement("div");
+
+        heat.className = "heat";
+
+        heat.textContent = formatHeat(item.heat);
+
+        row.appendChild(rank);
+
+        row.appendChild(titleBox);
+
+        row.appendChild(heat);
+
+        list.appendChild(row);
+
+    });
+
+}
+
+
+/**
+ * 安全处理URL
+ */
+function safeUrl(value) {
+
+    try {
+
+        const url = new URL(
+            String(value || ""),
+            window.location.href
+        );
+
+        if (
+            url.protocol !== "http:" &&
+            url.protocol !== "https:"
+        ) {
+            return "";
+        }
+
+        return url.href;
+
+    } catch (error) {
+
+        return "";
+    }
+}
+
+
+/**
+ * 热度格式化
+ */
+function formatHeat(value) {
+
+    const heat = Number(value);
+
+    if (!Number.isFinite(heat) || heat <= 0) {
+        return "";
+    }
+
+    if (heat >= 100000000) {
+
+        return (
+            heat / 100000000
+        ).toFixed(1) + "亿";
+
+    }
+
+    if (heat >= 10000) {
+
+        return (
+            heat / 10000
+        ).toFixed(1) + "万";
+
+    }
+
+    return String(heat);
+}
+
+
+/**
+ * 初始化
+ */
+document.addEventListener("DOMContentLoaded", () => {
 
     loadData();
-    setInterval(loadData, 5 * 60 * 1000);
+
+    // 每5分钟自动刷新
+    setInterval(
+        loadData,
+        REFRESH_INTERVAL
+    );
+
+});
+
   </script>
 </body>
 </html>
