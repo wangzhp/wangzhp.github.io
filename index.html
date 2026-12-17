@@ -1,500 +1,832 @@
+
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>全网热搜榜</title>
+  <meta name="theme-color" content="#f5f7fa">
+  <meta name="description" content="聚合微博、知乎、百度、抖音、今日头条等平台热搜榜单。">
+  <title>每日热搜榜 - 实时热点聚合</title>
+
   <style>
-    * { margin: 0; padding: 0; box-sizing: border-box; }
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: #f5f7fa;
-      color: #333;
-      padding: 20px;
+    :root {
+      --brand: #ff6b35;
+      --text: #20242b;
+      --muted: #89919d;
+      --line: #edf0f3;
     }
-    .container { max-width: 1200px; margin: 0 auto; }
-    header { text-align: center; margin-bottom: 24px; }
-    header h1 { font-size: 28px; color: #1a1a1a; }
-    header .update-time { color: #999; font-size: 14px; margin-top: 8px; }
+
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont,
+        "Segoe UI", "PingFang SC", "Microsoft YaHei",
+        Roboto, sans-serif;
+      background: #f4f6f9;
+      color: var(--text);
+      padding: 28px 18px 48px;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 1080px;
+      margin: 0 auto;
+    }
+
+    header {
+      text-align: center;
+      margin-bottom: 20px;
+    }
+
+    header h1 {
+      font-size: clamp(25px, 4vw, 34px);
+      letter-spacing: 1px;
+      color: #171b22;
+    }
+
+    header .subtitle {
+      color: #8b929d;
+      font-size: 13px;
+      margin-top: 7px;
+    }
+
+    header .update-time {
+      color: #9aa1ab;
+      font-size: 13px;
+      margin-top: 10px;
+    }
+
+    /* =========================
+       微信公众号重点推荐区域
+       ========================= */
+
+    .wechat-feature {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 22px;
+      overflow: hidden;
+      margin: 24px 0 26px;
+      padding: 25px 30px;
+      border-radius: 18px;
+      color: #fff;
+      background:
+        radial-gradient(
+          circle at 85% 15%,
+          rgba(255,255,255,.19),
+          transparent 27%
+        ),
+        linear-gradient(
+          112deg,
+          #087b50 0%,
+          #08a66a 58%,
+          #19bd7e 100%
+        );
+      box-shadow: 0 12px 28px rgba(8,166,106,.19);
+    }
+
+    .wechat-feature::after {
+      content: "HOT";
+      position: absolute;
+      right: 170px;
+      bottom: -35px;
+      font-size: 118px;
+      line-height: 1;
+      font-weight: 900;
+      letter-spacing: -7px;
+      color: rgba(255,255,255,.055);
+      pointer-events: none;
+    }
+
+    .wechat-copy {
+      position: relative;
+      z-index: 1;
+      min-width: 0;
+    }
+
+    .wechat-kicker {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      margin-bottom: 11px;
+      padding: 5px 10px;
+      border: 1px solid rgba(255,255,255,.32);
+      border-radius: 20px;
+      background: rgba(255,255,255,.13);
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: .5px;
+    }
+
+    .wechat-kicker .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #c9ffdf;
+      box-shadow: 0 0 0 4px rgba(201,255,223,.15);
+    }
+
+    .wechat-feature h2 {
+      font-size: clamp(22px, 3.3vw, 30px);
+      line-height: 1.4;
+      margin-bottom: 9px;
+    }
+
+    .wechat-feature h2 strong {
+      color: #e1ff9d;
+    }
+
+    .wechat-desc {
+      max-width: 610px;
+      color: rgba(255,255,255,.88);
+      font-size: 14px;
+      line-height: 1.8;
+    }
+
+    .wechat-actions {
+      position: relative;
+      z-index: 1;
+      flex: 0 0 auto;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 9px;
+    }
+
+    .wechat-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 9px;
+      min-width: 178px;
+      padding: 13px 19px;
+      border: 0;
+      border-radius: 11px;
+      color: #087b50;
+      background: #fff;
+      font-size: 15px;
+      font-weight: 800;
+      cursor: pointer;
+      box-shadow: 0 5px 14px rgba(0,0,0,.12);
+      transition: transform .2s, box-shadow .2s;
+    }
+
+    .wechat-btn:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 8px 18px rgba(0,0,0,.17);
+    }
+
+    .wechat-btn svg {
+      width: 19px;
+      height: 19px;
+    }
+
+    .wechat-tip {
+      color: rgba(255,255,255,.82);
+      font-size: 12px;
+      text-align: center;
+    }
+
+    .copy-feedback {
+      min-height: 16px;
+      font-size: 12px;
+      color: #e6ffd4;
+    }
+
+    /* =========================
+       热搜平台导航
+       ========================= */
+
+    .section-heading {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin: 0 2px 13px;
+    }
+
+    .section-heading h2 {
+      font-size: 17px;
+      font-weight: 750;
+    }
+
+    .section-heading span {
+      color: #9aa1ab;
+      font-size: 12px;
+    }
+
     .tabs {
       display: flex;
-      justify-content: center;
-      gap: 12px;
-      margin-bottom: 24px;
+      gap: 10px;
+      margin-bottom: 17px;
       flex-wrap: wrap;
     }
+
     .tab-btn {
-      padding: 8px 20px;
-      border: none;
-      border-radius: 20px;
-      background: #e8e8e8;
+      padding: 9px 19px;
+      border: 1px solid #e8ebef;
+      border-radius: 22px;
+      background: #fff;
+      color: #59616d;
       cursor: pointer;
-      font-size: 15px;
-      transition: all 0.2s;
+      font-size: 14px;
+      transition: all .2s;
     }
-    .tab-btn.active { background: #ff6b35; color: #fff; }
+
+    .tab-btn:hover {
+      border-color: #ffb69b;
+      color: var(--brand);
+    }
+
+    .tab-btn.active {
+      border-color: var(--brand);
+      background: var(--brand);
+      color: #fff;
+      box-shadow: 0 4px 10px rgba(255,107,53,.17);
+    }
+
+    /* =========================
+       热搜列表
+       ========================= */
+
     .hot-list {
       background: #fff;
-      border-radius: 12px;
-      box-shadow: 0 2px 12px rgba(0,0,0,0.08);
+      border: 1px solid #edf0f3;
+      border-radius: 15px;
+      box-shadow: 0 5px 20px rgba(30,45,65,.045);
       overflow: hidden;
     }
+
     .hot-item {
       display: flex;
       align-items: center;
-      padding: 14px 20px;
-      border-bottom: 1px solid #f0f0f0;
-      transition: background 0.2s;
+      min-height: 59px;
+      padding: 13px 20px;
+      border-bottom: 1px solid #f0f2f5;
+      transition: background .18s;
     }
-    .hot-item:hover { background: #fafafa; }
-    .hot-item:last-child { border-bottom: none; }
+
+    .hot-item:hover {
+      background: #fafbfc;
+    }
+
+    .hot-item:last-child {
+      border-bottom: 0;
+    }
+
     .rank {
-      width: 32px;
-      height: 32px;
-      border-radius: 50%;
-      background: #f0f0f0;
+      width: 29px;
+      height: 29px;
+      border-radius: 9px;
+      background: #f1f3f6;
+      color: #747d89;
       display: flex;
       align-items: center;
       justify-content: center;
-      font-weight: bold;
-      font-size: 14px;
-      margin-right: 16px;
+      font-weight: 750;
+      font-size: 13px;
+      margin-right: 15px;
       flex-shrink: 0;
     }
-    .rank.top1 { background: #ff4d4f; color: #fff; }
-    .rank.top2 { background: #ff7a45; color: #fff; }
-    .rank.top3 { background: #ffa940; color: #fff; }
-    .title { flex: 1; font-size: 15px; line-height: 1.5; }
-    .title a { color: #333; text-decoration: none; }
-    .title a:hover { color: #ff6b35; }
-    .heat { color: #999; font-size: 13px; margin-left: 12px; flex-shrink: 0; }
-    .label {
-      font-size: 12px;
-      padding: 2px 6px;
-      border-radius: 4px;
-      margin-left: 8px;
-      background: #fff1f0;
-      color: #ff4d4f;
+
+    .rank.top1 {
+      background: #fff0ed;
+      color: #f04438;
     }
-    .status-failed { text-align: center; padding: 40px; color: #999; }
-    .loading { text-align: center; padding: 40px; color: #999; }
-    
-.empty-data {
-    padding: 30px 15px;
-    text-align: center;
-    color: #999;
-}
 
-.stale-notice {
-    padding: 10px 14px;
-    margin-bottom: 10px;
-    border-radius: 6px;
-    background: #fff7e6;
-    color: #ad6800;
-    font-size: 13px;
-}
+    .rank.top2 {
+      background: #fff4e8;
+      color: #ed8734;
+    }
 
+    .rank.top3 {
+      background: #fff8df;
+      color: #c18a16;
+    }
+
+    .title {
+      flex: 1;
+      min-width: 0;
+      font-size: 14px;
+      line-height: 1.65;
+    }
+
+    .title a {
+      color: #303741;
+      text-decoration: none;
+      overflow-wrap: anywhere;
+    }
+
+    .title a:hover {
+      color: var(--brand);
+    }
+
+    .heat {
+      color: #9aa1ab;
+      font-size: 12px;
+      margin-left: 14px;
+      flex-shrink: 0;
+      white-space: nowrap;
+    }
+
+    .label {
+      display: inline-block;
+      font-size: 11px;
+      padding: 1px 6px;
+      border-radius: 4px;
+      margin-left: 7px;
+      background: #fff1ee;
+      color: #ed6547;
+      vertical-align: 1px;
+    }
+
+    .status-failed,
+    .loading {
+      text-align: center;
+      padding: 48px 20px;
+      color: #9aa1ab;
+      font-size: 14px;
+    }
+
+    .footer-note {
+      text-align: center;
+      color: #a3aab4;
+      font-size: 12px;
+      margin-top: 22px;
+    }
+
+    /* =========================
+       手机端适配
+       ========================= */
+
+    @media (max-width: 640px) {
+      body {
+        padding: 19px 12px 35px;
+      }
+
+      header {
+        margin-bottom: 15px;
+      }
+
+      .wechat-feature {
+        align-items: flex-start;
+        flex-direction: column;
+        gap: 18px;
+        padding: 22px 20px;
+        margin: 18px 0 23px;
+      }
+
+      .wechat-feature::after {
+        right: 8px;
+        bottom: 5px;
+        font-size: 85px;
+      }
+
+      .wechat-actions {
+        width: 100%;
+        align-items: stretch;
+      }
+
+      .wechat-btn {
+        width: 100%;
+      }
+
+      .wechat-tip {
+        text-align: center;
+      }
+
+      .tabs {
+        gap: 8px;
+      }
+
+      .tab-btn {
+        padding: 8px 14px;
+        font-size: 13px;
+      }
+
+      .hot-item {
+        padding: 12px 13px;
+        min-height: 55px;
+      }
+
+      .rank {
+        width: 26px;
+        height: 26px;
+        margin-right: 10px;
+      }
+
+      .title {
+        font-size: 13px;
+      }
+
+      .heat {
+        font-size: 11px;
+        margin-left: 8px;
+      }
+    }
   </style>
 </head>
+
 <body>
-  <div class="container">
+
+  <main class="container">
+
+    <!-- 网站标题 -->
     <header>
       <h1>🔥 全网热搜榜</h1>
-      <div class="update-time" id="updateTime">加载中...</div>
+      <div class="subtitle">
+        聚合全网热点 · 一站掌握实时趋势
+      </div>
+      <div class="update-time" id="updateTime">
+        正在获取更新时间...
+      </div>
     </header>
-    <div class="tabs" id="tabs"></div>
-    <div class="hot-list" id="hotList">
-      <div class="loading">正在加载数据...</div>
+
+    <!-- 微信公众号重点展示 -->
+    <section class="wechat-feature" aria-labelledby="wechatTitle">
+
+      <div class="wechat-copy">
+
+        <div class="wechat-kicker">
+          <span class="dot"></span>
+          微信公众号 · 官方推荐
+        </div>
+
+        <h2 id="wechatTitle">
+          想及时掌握热点？
+          关注<strong>「每日热搜榜」</strong>
+        </h2>
+
+        <p class="wechat-desc">
+          微信公众号「每日热搜榜」，随时获取每日热门话题与全网热搜动态。
+          打开微信搜索公众号名称，关注后不错过值得关注的热点。
+        </p>
+
+      </div>
+
+      <div class="wechat-actions">
+
+        <button
+          class="wechat-btn"
+          id="copyWechatName"
+          type="button"
+          aria-label="复制微信公众号名称"
+        >
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path
+              d="M8.5 18.5c-3.6-.2-6.5-2.7-6.5-5.8 0-3.2 3.1-5.8 7-5.8s7 2.6 7 5.8c0 1.3-.5 2.5-1.4 3.4l.5 2.4-2.5-1.2c-.9.5-2 .8-3.1.8"
+              stroke="currentColor"
+              stroke-width="1.7"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <path
+              d="M13.5 4.2c4.2 0 7.5 2.4 7.5 5.4 0 1.5-.9 2.8-2.4 3.8"
+              stroke="currentColor"
+              stroke-width="1.7"
+              stroke-linecap="round"
+            />
+            <circle cx="6.5" cy="12.5" r=".8" fill="currentColor"/>
+            <circle cx="10" cy="12.5" r=".8" fill="currentColor"/>
+          </svg>
+
+          复制公众号名称
+        </button>
+
+        <div class="wechat-tip">
+          打开微信 → 搜索「每日热搜榜」→ 关注
+        </div>
+
+        <div
+          class="copy-feedback"
+          id="copyFeedback"
+          aria-live="polite"
+        ></div>
+
+      </div>
+
+    </section>
+
+    <!-- 热搜标题 -->
+    <div class="section-heading">
+      <h2>实时热搜</h2>
+      <span>选择平台查看榜单</span>
     </div>
-  </div>
+
+    <!-- 平台导航 -->
+    <nav class="tabs" id="tabs" aria-label="热搜平台"></nav>
+
+    <!-- 热搜列表 -->
+    <section class="hot-list" id="hotList" aria-live="polite">
+      <div class="loading">
+        正在加载热搜数据...
+      </div>
+    </section>
+
+    <div class="footer-note">
+      数据由各平台公开热榜整理 · 榜单内容及热度以原平台为准
+    </div>
+
+  </main>
 
   <script>
-  
-/**
- * 热搜前端数据管理
- * 支持：
- * 1. 五个平台切换
- * 2. 自动刷新
- * 3. 空数据处理
- * 4. 历史缓存状态展示
- * 5. 安全渲染，避免标题中的HTML被执行
- */
 
-let hotData = null;
+    let hotData = null;
+    let currentSource = 'weibo';
 
-let currentSource = "weibo";
+    /* =========================
+       加载热搜数据
+       ========================= */
 
-const REFRESH_INTERVAL = 5 * 60 * 1000;
+    async function loadData() {
 
+      try {
 
-/**
- * 获取DOM元素
- */
-function getElement(id) {
-    return document.getElementById(id);
-}
-
-
-/**
- * 加载热搜数据
- */
-async function loadData() {
-
-    const list = getElement("hotList");
-
-    if (!list) {
-        console.error("未找到 hotList 元素");
-        return;
-    }
-
-    try {
-
-        const response = await fetch(
-            "data/hot.json?t=" + Date.now(),
-            {
-                method: "GET",
-                cache: "no-store"
-            }
+        const resp = await fetch(
+          'data/hot.json?t=' + Date.now(),
+          { cache: 'no-store' }
         );
 
-        if (!response.ok) {
-            throw new Error(
-                "HTTP错误：" + response.status
-            );
+        if (!resp.ok) {
+          throw new Error('HTTP ' + resp.status);
         }
 
-        const data = await response.json();
+        const result = await resp.json();
 
         if (
-            !data ||
-            !data.sources ||
-            !data.status
+          !result ||
+          !result.sources ||
+          typeof result.sources !== 'object'
         ) {
-            throw new Error("热搜JSON结构异常");
+          throw new Error('热搜数据格式不正确');
         }
 
-        hotData = data;
+        hotData = result;
 
-        // 更新时间
-        const updateTime = getElement("updateTime");
+        const updateTime = result.update_time || '暂未提供';
 
-        if (updateTime) {
+        document.getElementById('updateTime').textContent =
+          '数据更新时间：' + updateTime;
 
-            const staleCount = Object.values(
-                data.status
-            ).filter(
-                item => item.status === "stale"
-            ).length;
+        const sourceKeys = Object.keys(result.sources);
 
-            updateTime.textContent =
-                "更新时间：" +
-                (data.update_time || "未知") +
-                (
-                    staleCount > 0
-                    ? `（${staleCount}个平台使用历史数据）`
-                    : ""
-                );
-        }
-
-        // 默认选中第一个平台
-        if (!data.sources[currentSource]) {
-
-            currentSource = Object.keys(
-                data.sources
-            )[0] || "";
+        if (
+          !result.sources[currentSource] &&
+          sourceKeys.length
+        ) {
+          currentSource = sourceKeys[0];
         }
 
         renderTabs();
-
         renderList(currentSource);
 
-    } catch (error) {
+      } catch (e) {
 
-        console.error(
-            "热搜数据加载失败：",
-            error
+        document.getElementById('updateTime').textContent =
+          '暂时无法获取最新更新时间';
+
+        document.getElementById('hotList').innerHTML =
+          '<div class="status-failed">热搜数据加载失败，请稍后刷新页面</div>';
+
+        console.error('加载热搜数据失败：', e);
+
+      }
+
+    }
+
+    /* =========================
+       渲染平台导航
+       ========================= */
+
+    function renderTabs() {
+
+      const tabs = document.getElementById('tabs');
+
+      tabs.innerHTML = '';
+
+      Object.keys(hotData.sources).forEach(key => {
+
+        const btn = document.createElement('button');
+
+        btn.type = 'button';
+
+        btn.className =
+          'tab-btn' +
+          (key === currentSource ? ' active' : '');
+
+        btn.textContent =
+          hotData.sources[key].name || key;
+
+        btn.setAttribute(
+          'aria-pressed',
+          String(key === currentSource)
         );
 
-        list.textContent =
-            "热搜数据加载失败，请稍后刷新";
+        btn.onclick = () => {
+
+          currentSource = key;
+
+          renderTabs();
+          renderList(key);
+
+        };
+
+        tabs.appendChild(btn);
+
+      });
 
     }
-}
 
+    /* =========================
+       HTML 安全处理
+       ========================= */
 
-/**
- * 渲染平台切换按钮
- */
-function renderTabs() {
+    function escapeHtml(value) {
 
-    const tabs = getElement("tabs");
+      return String(value == null ? '' : value)
+        .replace(/[&<>"']/g, ch => ({
+          '&': '&amp;',
+          '<': '&lt;',
+          '>': '&gt;',
+          '"': '&quot;',
+          "'": '&#39;'
+        }[ch]));
 
-    if (!tabs || !hotData) {
+    }
+
+    function safeUrl(value) {
+
+      try {
+
+        const url = new URL(value, window.location.href);
+
+        return ['http:', 'https:'].includes(url.protocol)
+          ? url.href
+          : '#';
+
+      } catch (_) {
+
+        return '#';
+
+      }
+
+    }
+
+    /* =========================
+       渲染热搜列表
+       ========================= */
+
+    function renderList(sourceKey) {
+
+      const listEl = document.getElementById('hotList');
+
+      const source = hotData.sources[sourceKey];
+
+      const status =
+        (hotData.status && hotData.status[sourceKey]) || {};
+
+      if (!source || status.status === 'failed') {
+
+        listEl.innerHTML =
+          '<div class="status-failed">该平台数据暂时不可用，请稍后再试</div>';
+
         return;
-    }
 
-    tabs.replaceChildren();
+      }
 
-    Object.keys(hotData.sources).forEach(key => {
-
-        const source = hotData.sources[key] || {};
-
-        const status = hotData.status[key] || {};
-
-        const button = document.createElement("button");
-
-        button.className =
-            "tab-btn" +
-            (
-                key === currentSource
-                ? " active"
-                : ""
-            );
-
-        button.textContent = source.name || key;
-
-        if (status.status === "failed") {
-
-            button.title = "数据源暂不可用";
-
-        } else if (status.status === "stale") {
-
-            button.title = "当前展示上一次成功的数据";
-
-        } else {
-
-            button.title = "实时数据";
-        }
-
-        button.addEventListener("click", () => {
-
-            currentSource = key;
-
-            renderTabs();
-
-            renderList(key);
-
-        });
-
-        tabs.appendChild(button);
-
-    });
-
-}
-
-
-/**
- * 渲染热搜列表
- */
-function renderList(sourceKey) {
-
-    const list = getElement("hotList");
-
-    if (!list || !hotData) {
-        return;
-    }
-
-    list.replaceChildren();
-
-    const source =
-        hotData.sources[sourceKey] || {};
-
-    const status =
-        hotData.status[sourceKey] || {};
-
-    const items = Array.isArray(source.items)
+      const items = Array.isArray(source.items)
         ? source.items.filter(
-            item =>
-                item &&
-                String(item.title || "").trim()
-        )
+            item => item && String(item.title || '').trim()
+          )
         : [];
 
-    // 无数据
-    if (items.length === 0) {
+      if (!items.length) {
 
-        const empty = document.createElement("div");
-
-        empty.className = "empty-data";
-
-        empty.textContent =
-            status.status === "failed"
-            ? "该平台暂时无法获取数据"
-            : "暂无热搜数据";
-
-        list.appendChild(empty);
+        listEl.innerHTML =
+          '<div class="status-failed">该平台暂时没有可展示的热搜数据</div>';
 
         return;
+
+      }
+
+      listEl.innerHTML = items.map((item, idx) => {
+
+        const rank = Number(item.rank) || idx + 1;
+
+        const rankClass =
+          idx === 0 ? 'top1' :
+          idx === 1 ? 'top2' :
+          idx === 2 ? 'top3' : '';
+
+        const heatStr = item.heat
+          ? formatHeat(item.heat)
+          : '';
+
+        const labelHtml = item.label
+          ? `<span class="label">${escapeHtml(item.label)}</span>`
+          : '';
+
+        const url = safeUrl(item.url);
+
+        const titleHtml = url === '#'
+          ? escapeHtml(item.title)
+          : `<a
+                href="${escapeHtml(url)}"
+                target="_blank"
+                rel="noopener noreferrer"
+             >${escapeHtml(item.title)}</a>`;
+
+        return `
+          <article class="hot-item">
+
+            <div class="rank ${rankClass}">
+              ${rank}
+            </div>
+
+            <div class="title">
+              ${titleHtml}
+              ${labelHtml}
+            </div>
+
+            <div class="heat">
+              ${escapeHtml(heatStr)}
+            </div>
+
+          </article>
+        `;
+
+      }).join('');
+
     }
 
-    // 历史数据提示
-    if (status.status === "stale") {
+    /* =========================
+       热度格式化
+       ========================= */
 
-        const notice = document.createElement("div");
+    function formatHeat(heat) {
 
-        notice.className = "stale-notice";
+      const value = Number(
+        String(heat).replace(/,/g, '')
+      );
 
-        notice.textContent =
-            "当前展示上次成功抓取的数据，最新抓取暂时失败";
+      if (!Number.isFinite(value)) {
+        return escapeHtml(heat);
+      }
 
-        list.appendChild(notice);
+      if (value >= 100000000) {
+        return (value / 100000000).toFixed(1) + '亿';
+      }
+
+      if (value >= 10000) {
+        return (value / 10000).toFixed(1) + '万';
+      }
+
+      return String(value);
+
     }
 
-    // 遍历热搜
-    items.forEach((item, index) => {
+    /* =========================
+       复制微信公众号名称
+       ========================= */
 
-        const row = document.createElement("div");
+    document
+      .getElementById('copyWechatName')
+      .addEventListener('click', async () => {
 
-        row.className = "hot-item";
+        const feedback =
+          document.getElementById('copyFeedback');
 
-        // 排名
-        const rank = document.createElement("div");
+        try {
 
-        rank.className =
-            "rank" +
-            (
-                index < 3
-                ? " top" + (index + 1)
-                : ""
-            );
+          await navigator.clipboard.writeText('每日热搜榜');
 
-        rank.textContent = String(
-            item.rank || index + 1
-        );
+          feedback.textContent =
+            '已复制公众号名称，去微信搜索即可关注';
 
-        // 标题
-        const titleBox = document.createElement("div");
+        } catch (_) {
 
-        titleBox.className = "title";
-
-        const title = document.createElement("a");
-
-        title.textContent = item.title;
-
-        const href = safeUrl(item.url);
-
-        if (href) {
-
-            title.href = href;
-
-            title.target = "_blank";
-
-            title.rel = "noopener noreferrer";
-
-        } else {
-
-            title.removeAttribute("href");
+          feedback.textContent =
+            '请手动搜索公众号：每日热搜榜';
 
         }
 
-        titleBox.appendChild(title);
+      });
 
-        // 标签
-        if (item.label) {
-
-            const label = document.createElement("span");
-
-            label.className = "label";
-
-            label.textContent = item.label;
-
-            titleBox.appendChild(label);
-        }
-
-        // 热度
-        const heat = document.createElement("div");
-
-        heat.className = "heat";
-
-        heat.textContent = formatHeat(item.heat);
-
-        row.appendChild(rank);
-
-        row.appendChild(titleBox);
-
-        row.appendChild(heat);
-
-        list.appendChild(row);
-
-    });
-
-}
-
-
-/**
- * 安全处理URL
- */
-function safeUrl(value) {
-
-    try {
-
-        const url = new URL(
-            String(value || ""),
-            window.location.href
-        );
-
-        if (
-            url.protocol !== "http:" &&
-            url.protocol !== "https:"
-        ) {
-            return "";
-        }
-
-        return url.href;
-
-    } catch (error) {
-
-        return "";
-    }
-}
-
-
-/**
- * 热度格式化
- */
-function formatHeat(value) {
-
-    const heat = Number(value);
-
-    if (!Number.isFinite(heat) || heat <= 0) {
-        return "";
-    }
-
-    if (heat >= 100000000) {
-
-        return (
-            heat / 100000000
-        ).toFixed(1) + "亿";
-
-    }
-
-    if (heat >= 10000) {
-
-        return (
-            heat / 10000
-        ).toFixed(1) + "万";
-
-    }
-
-    return String(heat);
-}
-
-
-/**
- * 初始化
- */
-document.addEventListener("DOMContentLoaded", () => {
+    /* =========================
+       页面初始化
+       ========================= */
 
     loadData();
 
-    // 每5分钟自动刷新
-    setInterval(
-        loadData,
-        REFRESH_INTERVAL
-    );
-
-});
+    // 每5分钟重新读取一次热搜JSON
+    // 实际爬取频率由 GitHub Actions 定时任务决定
+    setInterval(loadData, 5 * 60 * 1000);
 
   </script>
+
 </body>
 </html>
