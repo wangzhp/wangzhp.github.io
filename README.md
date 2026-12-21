@@ -31,7 +31,7 @@
 
 1. 在 https://platform.deepseek.com/ 创建 API Key。
 2. 保存为 DEEPSEEK_API_KEY。
-3. 默认 API 地址为 https://api.deepseek.com，模型为 deepseek-chat。
+3. 默认 API 地址为 https://api.deepseek.com，模型为 deepseek-flash。
 
 不要把密钥写进代码、提交到仓库或发到公开 Issue。
 
