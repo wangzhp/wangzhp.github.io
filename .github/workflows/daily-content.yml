@@ -33,7 +33,7 @@ jobs:
 
       - name: Generate daily digest and AI article
         env:
-          DEEPSEEK_API_KEY: \${{ secrets.DEEPSEEK_API_KEY }}
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
           DEEPSEEK_BASE_URL: https://api.deepseek.com
           DEEPSEEK_MODEL: deepseek-chat
         run: python scripts/generate_daily.py
@@ -46,7 +46,7 @@ jobs:
 
       - name: Send two WeChat messages
         env:
-          SERVERCHAN_SENDKEY: \${{ secrets.SERVERCHAN_SENDKEY }}
+          SERVERCHAN_SENDKEY: ${{ secrets.SERVERCHAN_SENDKEY }}
         run: python scripts/send_daily.py
 
       - name: Save push status even if one message failed
