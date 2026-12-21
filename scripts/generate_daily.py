@@ -43,7 +43,7 @@ def main():
     api_key=os.getenv("DEEPSEEK_API_KEY","").strip()
     if not api_key: raise RuntimeError("缺少 GitHub Secret：DEEPSEEK_API_KEY")
     base=os.getenv("DEEPSEEK_BASE_URL","https://api.deepseek.com").rstrip("/")
-    model=os.getenv("DEEPSEEK_MODEL","deepseek-chat")
+    model=os.getenv("DEEPSEEK_MODEL","deepseek-flash")
     prompt=("请根据这些平台热榜标题，写一篇适合微信公众号的原创热点观察文章。"
       "输入只有标题、平台、排名和链接，不能假装阅读过新闻全文；不得编造人物、时间、地点、数据或事件细节。"
       "不确定的事实明确标注待核实。文章含标题、导语、3至5个小标题、分析和结尾，约1000至1500中文字符。"
@@ -51,7 +51,7 @@ def main():
       '{"title":"文章标题","summary":"不超过100字摘要","content":"Markdown正文"}。'
       "\n日期："+date+"\n热点数据："+json.dumps(topics[:30],ensure_ascii=False))
     resp=requests.post(base+"/chat/completions",headers={"Authorization":"Bearer "+api_key,"Content-Type":"application/json"},
-      json={"model":model,"messages":[{"role":"system","content":"你是一名严谨的中文新媒体编辑，优先保证事实边界与可读性。"},{"role":"user","content":prompt}],"temperature":0.7,"stream":False},timeout=90)
+      json={"model":model,"messages":[{"role":"system","content":"你是一名严谨的中文新媒体编辑，优先保证事实边界与可读性。"},{"role":"user","content":prompt}],"temperature":0.7,"response_format":{"type":"json_object"},"stream":False},timeout=90)
     resp.raise_for_status()
     raw=resp.json()["choices"][0]["message"]["content"].strip()
     obj=json.loads(raw)
