@@ -63,7 +63,19 @@ def get_access_token(appid, secret):
         "grant_type": "client_credential", "appid": appid, "secret": secret
     })
     if data.get("errcode"):
-        raise RuntimeError("获取公众号 access_token 失败：" + str(data.get("errcode")) + " " + str(data.get("errmsg")))
+        errcode = str(data.get("errcode"))
+        errmsg = str(data.get("errmsg") or "")
+        if errcode == "40164":
+            match = re.search(r"invalid ip\s+([0-9a-fA-F:.]+)", errmsg)
+            blocked_ip = match.group(1) if match else "请查看微信返回的 invalid ip"
+            raise RuntimeError(
+                "微信公众号拒绝了 GitHub Actions 的出口 IP（40164）。当前出口 IP：%s。"
+                "请登录微信公众平台 -> 设置与开发 -> 基本配置 -> IP白名单，添加该 IPv4 后保存并由管理员确认。"
+                "注意：GitHub-hosted runner 的出口 IP 会变化，添加本次 IP 只能临时恢复；"
+                "长期稳定运行需要固定出口 IP 的运行环境/代理，或改用自托管 Runner。微信原始信息：%s"
+                % (blocked_ip, errmsg)
+            )
+        raise RuntimeError("获取公众号 access_token 失败：" + errcode + " " + errmsg)
     token = data.get("access_token")
     if not token:
         raise RuntimeError("获取公众号 access_token 失败：响应中没有 access_token。")
