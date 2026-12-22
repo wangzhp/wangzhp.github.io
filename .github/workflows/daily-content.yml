@@ -49,6 +49,14 @@ jobs:
           SERVERCHAN_SENDKEY: ${{ secrets.SERVERCHAN_SENDKEY }}
         run: python scripts/send_daily.py
 
+      - name: Sync daily digest and AI article to WeChat drafts
+        env:
+          WECHAT_APPID: ${{ secrets.WECHAT_APPID }}
+          WECHAT_APPSECRET: ${{ secrets.WECHAT_APPSECRET }}
+          WECHAT_THUMB_MEDIA_ID: ${{ secrets.WECHAT_THUMB_MEDIA_ID }}
+          WECHAT_AUTHOR: 每日热搜榜
+        run: python scripts/wechat_draft.py
+
       - name: Save push status even if one message failed
         if: always()
         uses: stefanzweifel/git-auto-commit-action@v5
