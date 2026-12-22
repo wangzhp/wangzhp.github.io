@@ -70,11 +70,11 @@ jobs:
                 return
               }
               if ($attempt -lt $MaxAttempts) {
-                Write-Warning "$TaskName succeeded $exitCodeTask$DelaySeconds Task"
+                Write-Warning "$TaskName failed with exit code $exitCode; retrying in $DelaySeconds seconds"
                 Start-Sleep -Seconds $DelaySeconds
               }
             }
-            throw "$TaskName succeeded $MaxAttempts Task$exitCode"
+            throw "$TaskName failed after $MaxAttempts attempts; exit code $exitCode"
           }
 
           Invoke-WithRetry -TaskName "Upgrade pip" -MaxAttempts 3 -DelaySeconds 15 -Action { & $env:PYTHON -m pip install --upgrade pip }
@@ -107,11 +107,11 @@ jobs:
                 return
               }
               if ($attempt -lt $MaxAttempts) {
-                Write-Warning "$TaskName succeeded $exitCodeTask$DelaySeconds Task"
+                Write-Warning "$TaskName failed with exit code $exitCode; retrying in $DelaySeconds seconds"
                 Start-Sleep -Seconds $DelaySeconds
               }
             }
-            throw "$TaskName succeeded $MaxAttempts Task$exitCode"
+            throw "$TaskName failed after $MaxAttempts attempts; exit code $exitCode"
           }
 
           Invoke-WithRetry -TaskName "Generate daily content" -MaxAttempts 2 -DelaySeconds 30 -Action { & $env:PYTHON scripts/generate_daily.py }
@@ -131,11 +131,11 @@ jobs:
               $exitCode = $LASTEXITCODE
               if ($exitCode -eq 0) { Write-Host "$TaskName succeeded"; return }
               if ($attempt -lt $MaxAttempts) {
-                Write-Warning "$TaskName succeeded $exitCodeTask$DelaySeconds Task"
+                Write-Warning "$TaskName failed with exit code $exitCode; retrying in $DelaySeconds seconds"
                 Start-Sleep -Seconds $DelaySeconds
               }
             }
-            throw "$TaskName succeeded $MaxAttempts Task$exitCode"
+            throw "$TaskName failed after $MaxAttempts attempts; exit code $exitCode"
           }
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -186,11 +186,11 @@ jobs:
                 return
               }
               if ($attempt -lt $MaxAttempts) {
-                Write-Warning "$TaskName succeeded $exitCodeTask$DelaySeconds Task"
+                Write-Warning "$TaskName failed with exit code $exitCode; retrying in $DelaySeconds seconds"
                 Start-Sleep -Seconds $DelaySeconds
               }
             }
-            throw "$TaskName succeeded $MaxAttempts Task$exitCode"
+            throw "$TaskName failed after $MaxAttempts attempts; exit code $exitCode"
           }
 
           Invoke-WithRetry -TaskName "Send ServerChan notifications" -MaxAttempts 2 -DelaySeconds 20 -Action { & $env:PYTHON scripts/send_daily.py }
@@ -224,11 +224,11 @@ jobs:
               $exitCode = $LASTEXITCODE
               if ($exitCode -eq 0) { Write-Host "$TaskName succeeded"; return }
               if ($attempt -lt $MaxAttempts) {
-                Write-Warning "$TaskName succeeded $exitCodeTask$DelaySeconds Task"
+                Write-Warning "$TaskName failed with exit code $exitCode; retrying in $DelaySeconds seconds"
                 Start-Sleep -Seconds $DelaySeconds
               }
             }
-            throw "$TaskName succeeded $MaxAttempts Task$exitCode"
+            throw "$TaskName failed after $MaxAttempts attempts; exit code $exitCode"
           }
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
