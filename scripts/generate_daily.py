@@ -18,7 +18,7 @@ def main():
         try:
             old_daily=json.loads(DAILY.read_text(encoding="utf-8"))
             old_body=str((old_daily.get("article") or {}).get("markdown") or "")
-            old_length=len(re.findall(r"[\\u3400-\\u4dbf\\u4e00-\\u9fff]",old_body))
+            old_length=len(re.findall(r"[\u3400-\u4dbf\u4e00-\u9fff]",old_body))
             if old_length>=1600:
                 logging.info("今日文章已有 %s 个中文字符，跳过重复生成",old_length); return
             logging.warning("今日已有文章仅 %s 个中文字符，低于 1600 字，将重新生成",old_length)
@@ -119,7 +119,7 @@ def main():
     if not title or not body: raise RuntimeError("AI 返回内容缺少标题或正文")
 
     def cjk_count(value):
-        return len(re.findall(r"[\\u3400-\\u4dbf\\u4e00-\\u9fff]",value or ""))
+        return len(re.findall(r"[\u3400-\u4dbf\u4e00-\u9fff]",value or ""))
 
     body_length=cjk_count(body)
     if body_length<1600:
