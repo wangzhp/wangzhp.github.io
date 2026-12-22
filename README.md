@@ -78,7 +78,7 @@
 - 手动测试：Actions -> Daily AI Content and WeChat Push -> Run workflow。
 - 生成文件：data/daily.json、data/archive.json、articles/YYYY-MM-DD.md、articles/YYYY-MM-DD.html。
 - 每日内容归档页面：https://wangzhp.github.io/daily.html
-- 推送状态：data/push/YYYY-MM-DD.json。
+- 推送状态：data/push/YYYY-MM-DD.json。\n- 公众号通用封面：assets/wechat-cover.svg；自动上传后的素材 ID 缓存：data/wechat_media.json。
 
 首次测试前先配置两个 Secrets。推送状态分别记录日报和文章是否发送成功；失败后重新运行会跳过已成功发送的部分。当天文章已生成时不会重复调用 AI。
 
