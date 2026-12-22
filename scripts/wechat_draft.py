@@ -8,6 +8,7 @@ import json
 import logging
 import os
 import re
+import sys
 import time
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
@@ -20,6 +21,12 @@ DAILY = ROOT / "data/daily.json"
 STATE_DIR = ROOT / "data/push"
 CST = timezone(timedelta(hours=8))
 API = "https://api.weixin.qq.com/cgi-bin"
+
+# Force UTF-8 on Windows self-hosted runners so Chinese API errors remain readable.
+for _stream in (sys.stdout, sys.stderr):
+    if hasattr(_stream, "reconfigure"):
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 
 
@@ -67,14 +74,16 @@ def get_access_token(appid, secret):
         errcode = str(data.get("errcode"))
         errmsg = str(data.get("errmsg") or "")
         if errcode == "40164":
-            match = re.search(r"invalid ip\s+([0-9a-fA-F:.]+)", errmsg)
+            match = re.search(r"invalid ip\\s+([0-9a-fA-F:.]+)", errmsg)
             blocked_ip = match.group(1) if match else "请查看微信返回的 invalid ip"
+            request_id = str(data.get("rid") or data.get("request_id") or "未返回")
             raise RuntimeError(
-                "微信公众号拒绝了 GitHub Actions 的出口 IP（40164）。当前出口 IP：%s。"
-                "请登录微信公众平台 -> 设置与开发 -> 基本配置 -> IP白名单，添加该 IPv4 后保存并由管理员确认。"
-                "注意：GitHub-hosted runner 的出口 IP 会变化，添加本次 IP 只能临时恢复；"
-                "长期稳定运行需要固定出口 IP 的运行环境/代理，或改用自托管 Runner。微信原始信息：%s"
-                % (blocked_ip, errmsg)
+                "微信公众号 IP 白名单校验失败（40164）。"
+                "微信识别到的当前运行器出口 IP：%s。"
+                "请确认该 IP 已添加到与当前 WECHAT_APPID 对应的公众号 IP 白名单，并已保存。"
+                "如果白名单已包含该 IP，请核对 AppID 是否对应同一个公众号，随后重新查询本机 IPv4 并重试。"
+                "微信错误码：%s；错误信息：%s；请求标识：%s"
+                % (blocked_ip, errcode, errmsg, request_id)
             )
         raise RuntimeError("获取公众号 access_token 失败：" + errcode + " " + errmsg)
     token = data.get("access_token")
