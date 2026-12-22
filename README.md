@@ -10,6 +10,8 @@
 - 每天北京时间 08:15 生成热点日报和 AI 辅助文章。
 - 通过 Server酱 Turbo 分两条消息推送到个人微信。
 - AI 文章以 Markdown 和 HTML 保存到 articles/，可通过 GitHub Pages 阅读。
+- 首页提供“每日热点日报 & 深度文章”入口，daily.html 按日期归档日报与 AI 文章。
+- data/archive.json 保存每日归档索引，生成任务每天自动追加并按日期倒序更新。
 
 ## 配置 Secrets
 
@@ -43,7 +45,8 @@
 
 - 自动任务：每天北京时间 08:15。
 - 手动测试：Actions -> Daily AI Content and WeChat Push -> Run workflow。
-- 生成文件：data/daily.json、articles/YYYY-MM-DD.md、articles/YYYY-MM-DD.html。
+- 生成文件：data/daily.json、data/archive.json、articles/YYYY-MM-DD.md、articles/YYYY-MM-DD.html。
+- 每日内容归档页面：https://wangzhp.github.io/daily.html
 - 推送状态：data/push/YYYY-MM-DD.json。
 
 首次测试前先配置两个 Secrets。推送状态分别记录日报和文章是否发送成功；失败后重新运行会跳过已成功发送的部分。当天文章已生成时不会重复调用 AI。
