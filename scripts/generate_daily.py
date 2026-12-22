@@ -186,7 +186,7 @@ def main():
         "date":date,
         "generated_at":datetime.now(CST).isoformat(),
         "hot_update_time":data.get("update_time"),
-        "digest_markdown":"\\n".join(digest),
+        "digest_markdown":"\n".join(digest),
         "article":{
             "title":title,"summary":summary,
             "markdown_path":"articles/"+date+".md",
