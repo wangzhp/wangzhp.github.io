@@ -1,0 +1,72 @@
+name: Retry failed daily content runs
+
+on:
+  workflow_run:
+    workflows:
+      - Daily AI Content and WeChat Push
+    types:
+      - completed
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  retry:
+    if: github.event.workflow_run.conclusion == 'failure'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Retry failed jobs when safe
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const run = context.payload.workflow_run;
+            const maxAttempts = 3; // 首次执行 + 最多 2 次自动补跑
+
+            if (run.run_attempt >= maxAttempts) {
+              core.notice(`已达到最大执行次数 ${maxAttempts}，不再自动重试。`);
+              return;
+            }
+
+            const { data } = await github.rest.actions.listJobsForWorkflowRun({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              run_id: run.id,
+              per_page: 100
+            });
+
+            const failedSteps = data.jobs.flatMap(job =>
+              (job.steps || [])
+                .filter(step => step.conclusion === "failure")
+                .map(step => ({ job: job.name, step: step.name }))
+            );
+
+            core.info("失败步骤：" + JSON.stringify(failedSteps));
+
+            // 微信 draft/add 可能出现“微信已创建成功，但客户端超时”的不确定结果。
+            // 若重跑整个 job，可能重复创建草稿，因此这两步失败时转人工核查。
+            const unsafeSteps = [
+              "Sync daily digest and AI article to WeChat drafts",
+              "Save push status even if one message failed"
+            ];
+            const unsafeFailure = failedSteps.find(item => unsafeSteps.includes(item.step));
+
+            if (unsafeFailure) {
+              core.warning(
+                `失败发生在“${unsafeFailure.step}”。为避免微信草稿重复创建，已跳过自动补跑；请先检查公众号草稿箱和仓库 data/push 状态。`
+              );
+              return;
+            }
+
+            core.notice(
+              `第 ${run.run_attempt} 次执行失败，准备自动补跑失败任务（最多 ${maxAttempts} 次总尝试）。`
+            );
+
+            await github.rest.actions.reRunFailedJobsForWorkflowRun({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              run_id: run.id
+            });
+
+            core.notice("已向 GitHub 提交失败任务重跑请求。");
