@@ -20,6 +20,7 @@ jobs:
     timeout-minutes: 60
     steps:
       - name: Checkout
+        id: checkout
         uses: actions/checkout@v4
         with:
           clean: true
@@ -109,7 +110,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "WeChat draft synchronization failed." }
 
       - name: Save push status even if one message failed
-        if: always()
+        if: always() && steps.checkout.outcome == 'success'
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
