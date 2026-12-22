@@ -264,7 +264,24 @@ def normalize_author(value):
     return result
 
 
+def normalize_title(value):
+    """Keep WeChat draft titles within a conservative UTF-8 byte limit."""
+    original = str(value or "").strip()
+    result = ""
+    for char in original:
+        candidate = result + char
+        if len(candidate) > 32 or len(candidate.encode("utf-8")) > 64:
+            break
+        result = candidate
+    if not result:
+        result = "每日热点文章"
+    if result != original:
+        logging.warning("文章标题超出微信接口长度限制，已自动截断为：%s", result)
+    return result
+
+
 def make_article(title, author, digest, markdown, source_url, cover_id):
+    title = normalize_title(title)
     author = normalize_author(author)
     content = markdown_to_wechat(markdown)
     if source_url:
@@ -276,7 +293,7 @@ def make_article(title, author, digest, markdown, source_url, cover_id):
         raise RuntimeError("公众号正文超过 1MB 限制。")
     return {
         "article_type": "news",
-        "title": title[:32],
+        "title": title,
         "author": author,
         "digest": (digest or "")[:120],
         "content": content,
