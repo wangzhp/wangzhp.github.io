@@ -123,6 +123,20 @@ jobs:
           [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
           [Console]::InputEncoding = New-Object System.Text.UTF8Encoding($false)
           $ErrorActionPreference = "Stop"
+          function Invoke-WithRetry {
+            param([scriptblock]$Action, [int]$MaxAttempts = 3, [int]$DelaySeconds = 15, [string]$TaskName = "任务")
+            for ($attempt = 1; $attempt -le $MaxAttempts; $attempt++) {
+              Write-Host "$TaskName：第 $attempt/$MaxAttempts 次执行"
+              & $Action
+              $exitCode = $LASTEXITCODE
+              if ($exitCode -eq 0) { Write-Host "$TaskName 执行成功"; return }
+              if ($attempt -lt $MaxAttempts) {
+                Write-Warning "$TaskName 失败，退出码 $exitCode；$DelaySeconds 秒后重试"
+                Start-Sleep -Seconds $DelaySeconds
+              }
+            }
+            throw "$TaskName 连续 $MaxAttempts 次失败，最后退出码：$exitCode"
+          }
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
@@ -202,6 +216,20 @@ jobs:
           [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
           [Console]::InputEncoding = New-Object System.Text.UTF8Encoding($false)
           $ErrorActionPreference = "Stop"
+          function Invoke-WithRetry {
+            param([scriptblock]$Action, [int]$MaxAttempts = 3, [int]$DelaySeconds = 15, [string]$TaskName = "任务")
+            for ($attempt = 1; $attempt -le $MaxAttempts; $attempt++) {
+              Write-Host "$TaskName：第 $attempt/$MaxAttempts 次执行"
+              & $Action
+              $exitCode = $LASTEXITCODE
+              if ($exitCode -eq 0) { Write-Host "$TaskName 执行成功"; return }
+              if ($attempt -lt $MaxAttempts) {
+                Write-Warning "$TaskName 失败，退出码 $exitCode；$DelaySeconds 秒后重试"
+                Start-Sleep -Seconds $DelaySeconds
+              }
+            }
+            throw "$TaskName 连续 $MaxAttempts 次失败，最后退出码：$exitCode"
+          }
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
