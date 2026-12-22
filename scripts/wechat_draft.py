@@ -171,7 +171,7 @@ def sync_one(token, state, key, article):
             logging.info("%s 已更新原有公众号草稿。media_id=%s", key, old_media_id)
             return
         except RuntimeError as exc:
-            logging.warning("%s 更新原草稿失败，将尝试新建草稿：%s", key, exc)
+            raise RuntimeError("%s 更新已有公众号草稿失败。为避免重复创建草稿，已停止本次同步；请检查公众号后台草稿状态及 media_id。原始错误：%s" % (key, exc)) from exc
 
     result = api_post("/draft/add", token, {"articles": [article]})
     media_id = result.get("media_id")
