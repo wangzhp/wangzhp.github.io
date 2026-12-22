@@ -123,7 +123,7 @@ def main():
         if not isinstance(value, str):
             raise RuntimeError(f"{stage}返回内容类型异常：{type(value).__name__}，本次不保存文章。")
         raw=value.strip()
-        raw=re.sub(r"^\x60{3}(?:json)?\\s*|\\s*\x60{3}$","",raw,flags=re.I)
+        raw=re.sub(r"^\x60{3}(?:json)?\s*|\s*\x60{3}$","",raw,flags=re.I)
         try:
             parsed=json.loads(raw)
         except ValueError as exc:
@@ -146,7 +146,7 @@ def main():
                     parts.append(part)
                 elif isinstance(part,dict) and isinstance(part.get("text"),str):
                     parts.append(part["text"])
-            return "\\n".join(parts)
+            return "\n".join(parts)
         return ""
 
     try:
