@@ -158,7 +158,7 @@ jobs:
             Write-Host "No generated content changes to commit."
           }
           else {
-            throw "Git diff failed with exit code $diffExit."
+            throw ("Git diff failed with exit code " + $diffExit + ".")
           }
 
       - name: Send two WeChat messages
@@ -258,5 +258,5 @@ jobs:
             Write-Host "No push status changes to commit."
           }
           else {
-            throw "Git diff failed with exit code $diffExit."
+            throw ("Git diff failed with exit code " + $diffExit + ".")
           }
