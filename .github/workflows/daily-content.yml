@@ -62,4 +62,4 @@ jobs:
         uses: stefanzweifel/git-auto-commit-action@v5
         with:
           commit_message: "chore: record daily WeChat push status"
-          file_pattern: "data/push/*.json"
+          file_pattern: "data/push/*.json data/wechat_media.json"
