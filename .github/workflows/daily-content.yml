@@ -15,11 +15,22 @@ concurrency:
 
 jobs:
   daily:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # Use the Windows computer registered as a repository self-hosted runner.
+    runs-on: [self-hosted, Windows, X64]
+    timeout-minutes: 60
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          clean: true
+
+      - name: Check Windows runner environment
+        shell: pwsh
+        run: |
+          python --version
+          git --version
+          Write-Host "Runner outbound IPv4:"
+          curl.exe -4 --fail --silent --show-error https://checkip.amazonaws.com
 
       - name: Setup Python
         uses: actions/setup-python@v5
@@ -27,16 +38,21 @@ jobs:
           python-version: '3.11'
 
       - name: Install dependencies
+        shell: pwsh
         run: |
           python -m pip install --upgrade pip
-          pip install -r scripts/requirements.txt
+          python -m pip install -r scripts/requirements.txt
+          if ($LASTEXITCODE -ne 0) { throw "Dependency installation failed." }
 
       - name: Generate daily digest and AI article
         env:
           DASHSCOPE_API_KEY: ${{ secrets.DASHSCOPE_API_KEY }}
           DASHSCOPE_BASE_URL: ${{ vars.DASHSCOPE_BASE_URL }}
           DASHSCOPE_MODEL: qwen4-max
-        run: python scripts/generate_daily.py
+        shell: pwsh
+        run: |
+          python scripts/generate_daily.py
+          if ($LASTEXITCODE -ne 0) { throw "Daily content generation failed." }
 
       - name: Commit generated article before sending
         uses: stefanzweifel/git-auto-commit-action@v5
@@ -47,20 +63,20 @@ jobs:
       - name: Send two WeChat messages
         env:
           SERVERCHAN_SENDKEY: ${{ secrets.SERVERCHAN_SENDKEY }}
-        run: python scripts/send_daily.py
-
-      - name: Show GitHub runner outbound IP for WeChat allowlist
+        shell: pwsh
         run: |
-          echo "GitHub Actions outbound IPv4:"
-          curl -4 --fail --silent --show-error https://api.ipify.org
-          echo
+          python scripts/send_daily.py
+          if ($LASTEXITCODE -ne 0) { throw "ServerChan notification failed." }
 
       - name: Sync daily digest and AI article to WeChat drafts
         env:
           WECHAT_APPID: ${{ secrets.WECHAT_APPID }}
           WECHAT_APPSECRET: ${{ secrets.WECHAT_APPSECRET }}
           WECHAT_AUTHOR: 每日热搜榜
-        run: python scripts/wechat_draft.py
+        shell: pwsh
+        run: |
+          python scripts/wechat_draft.py
+          if ($LASTEXITCODE -ne 0) { throw "WeChat draft synchronization failed." }
 
       - name: Save push status even if one message failed
         if: always()
