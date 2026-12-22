@@ -200,8 +200,20 @@ def get_cover_media_id(token):
     return media_id
 
 
+def decode_unicode_escapes(value):
+    """Decode literal JSON-style \\uXXXX sequences without corrupting existing Chinese text."""
+    text = str(value or "")
+    text = re.sub(
+        r"\\\\u([0-9a-fA-F]{4})",
+        lambda match: chr(int(match.group(1), 16)),
+        text
+    )
+    # Join UTF-16 surrogate pairs that may have been represented as two \\uXXXX escapes.
+    return text.encode("utf-16", "surrogatepass").decode("utf-16")
+
+
 def inline_markup(value):
-    value = html.escape(str(value or ""), quote=False)
+    value = html.escape(decode_unicode_escapes(value), quote=False)
     value = re.sub(r"\[([^\]]+)\]\((https?://[^)\s]+)\)",
                    r'<a href="\2">\1</a>', value)
     value = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", value)
@@ -281,8 +293,10 @@ def normalize_title(value):
 
 
 def make_article(title, author, digest, markdown, source_url, cover_id):
-    title = normalize_title(title)
+    title = normalize_title(decode_unicode_escapes(title))
     author = normalize_author(author)
+    digest = decode_unicode_escapes(digest)
+    markdown = decode_unicode_escapes(markdown)
     content = markdown_to_wechat(markdown)
     if source_url:
         content += '<p style="margin-top:28px;color:#888;font-size:13px;">网页阅读：<a href="' + html.escape(source_url, quote=True) + '">' + html.escape(source_url) + "</a></p>"
