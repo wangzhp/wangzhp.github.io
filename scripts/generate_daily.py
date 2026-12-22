@@ -40,20 +40,43 @@ def main():
             digest.append("- ["+title+"]("+url+")"+hs if url.startswith(("http://","https://")) else "- "+title+hs)
         digest.append("")
     digest.extend(["---","来源为各平台公开热榜，排名和热度以采集时页面为准。"])
-    api_key=os.getenv("DEEPSEEK_API_KEY","").strip()
-    if not api_key: raise RuntimeError("缺少 GitHub Secret：DEEPSEEK_API_KEY")
-    base=os.getenv("DEEPSEEK_BASE_URL","https://api.deepseek.com").rstrip("/")
-    model=os.getenv("DEEPSEEK_MODEL","deepseek-flash")
+    api_key=os.getenv("DASHSCOPE_API_KEY","").strip()
+    if not api_key: raise RuntimeError("缺少 GitHub Secret：DASHSCOPE_API_KEY（阿里云百炼 API Key）")
+    # 默认使用百炼北京地域兼容接口；如 API Key 属于其他地域，请设置 DASHSCOPE_BASE_URL 为该地域控制台提供的地址。
+    base=os.getenv("DASHSCOPE_BASE_URL","https://dashscope.aliyuncs.com/compatible-mode/v1").rstrip("/")
+    model=os.getenv("DASHSCOPE_MODEL","qwen4-max")
     prompt=("请根据这些平台热榜标题，写一篇适合微信公众号的原创热点观察文章。"
       "输入只有标题、平台、排名和链接，不能假装阅读过新闻全文；不得编造人物、时间、地点、数据或事件细节。"
       "不确定的事实明确标注待核实。文章含标题、导语、3至5个小标题、分析和结尾，约1000至1500中文字符。"
       "只返回严格 JSON，不要代码围栏，格式："
       '{"title":"文章标题","summary":"不超过100字摘要","content":"Markdown正文"}。'
       "\n日期："+date+"\n热点数据："+json.dumps(topics[:30],ensure_ascii=False))
-    resp=requests.post(base+"/chat/completions",headers={"Authorization":"Bearer "+api_key,"Content-Type":"application/json"},
-      json={"model":model,"messages":[{"role":"system","content":"你是一名严谨的中文新媒体编辑，优先保证事实边界与可读性。"},{"role":"user","content":prompt}],"temperature":0.7,"response_format":{"type":"json_object"},"stream":False},timeout=90)
-    resp.raise_for_status()
-    raw=resp.json()["choices"][0]["message"]["content"].strip()
+    try:
+        resp=requests.post(base+"/chat/completions",headers={"Authorization":"Bearer "+api_key,"Content-Type":"application/json"},
+          json={"model":model,"messages":[{"role":"system","content":"你是一名严谨的中文新媒体编辑，优先保证事实边界与可读性。"},{"role":"user","content":prompt}],"temperature":0.7,"max_tokens":3000,"enable_thinking":False,"response_format":{"type":"json_object"},"stream":False},timeout=120)
+    except requests.Timeout as exc:
+        raise RuntimeError("阿里云百炼请求超时，请稍后重新运行。") from exc
+    except requests.RequestException as exc:
+        raise RuntimeError(f"连接阿里云百炼失败：{exc}") from exc
+
+    if resp.status_code == 401:
+        raise RuntimeError("百炼 API 认证失败（HTTP 401）。请检查 DASHSCOPE_API_KEY 是否正确，并确认 API Key 与 DASHSCOPE_BASE_URL 属于同一地域。")
+    if resp.status_code == 402:
+        raise RuntimeError("百炼账户/模型额度不足（HTTP 402）。请检查 qwen4-max 的免费额度是否已领取、是否已耗尽，以及“免费额度用完即停”设置。")
+    if resp.status_code == 403:
+        raise RuntimeError("百炼 API 无访问权限（HTTP 403）。请确认已在对应地域开通 qwen4-max 服务，并检查账号权限。")
+    if resp.status_code == 404:
+        raise RuntimeError("百炼接口或模型不存在（HTTP 404）。请检查 DASHSCOPE_BASE_URL 和模型 ID qwen4-max。")
+    if resp.status_code == 429:
+        raise RuntimeError("百炼请求频率超限（HTTP 429）。请稍后重试，或检查 qwen4-max 的 RPM/TPM 限流。")
+    if not resp.ok:
+        detail=resp.text[:1000].replace(api_key,"[已隐藏]")
+        raise RuntimeError(f"百炼 API 请求失败（HTTP {resp.status_code}）：{detail}")
+
+    try:
+        raw=resp.json()["choices"][0]["message"]["content"].strip()
+    except (ValueError, KeyError, IndexError, TypeError) as exc:
+        raise RuntimeError("百炼返回内容格式异常，未找到 choices[0].message.content。") from exc
     obj=json.loads(raw)
     title=str(obj.get("title") or "").strip()[:80]
     summary=str(obj.get("summary") or "").strip()[:300]
