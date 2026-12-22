@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-import json, logging, os
+import hashlib, json, logging, os
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 import requests
@@ -48,15 +48,18 @@ def main():
         save_state(state)
         logging.info("热点日报微信推送成功")
     else: logging.info("热点日报已推送，跳过")
-    if not state.get("article_sent"):
-        article=daily.get("article",{})
-        body="# "+str(article.get("title","今日AI热点文章"))+"\n\n> "+str(article.get("summary",""))+"\n\n"+str(article.get("markdown",""))+"\n\n---\n[打开网页阅读完整文章]("+str(article.get("url",""))+")"
+    article=daily.get("article",{})
+    article_markdown=str(article.get("markdown",""))
+    article_fingerprint=hashlib.sha256((str(article.get("title",""))+"\n"+article_markdown+"\n"+str(article.get("url",""))).encode("utf-8")).hexdigest()
+    if (not state.get("article_sent")) or state.get("article_hash")!=article_fingerprint:
+        body="# "+str(article.get("title","今日AI热点文章"))+"\n\n> "+str(article.get("summary",""))+"\n\n"+article_markdown+"\n\n---\n[打开网页阅读完整文章]("+str(article.get("url",""))+")"
         send(key,"AI热点文章｜"+date,body[:18000])
         state["article_sent"]=True
+        state["article_hash"]=article_fingerprint
         state["article_sent_at"]=datetime.now(CST).isoformat()
         save_state(state)
-        logging.info("AI文章微信推送成功")
-    else: logging.info("AI文章已推送，跳过")
+        logging.info("AI文章微信推送成功（内容版本已更新或尚未推送）")
+    else: logging.info("当前版本 AI 文章已推送，跳过")
     logging.info("双重微信推送流程完成")
 
 if __name__=="__main__": main()
