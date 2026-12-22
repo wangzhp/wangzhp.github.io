@@ -9,6 +9,7 @@
 - 网页每 5 分钟重新读取热搜 JSON。
 - 每天北京时间 08:15 生成热点日报和 AI 辅助文章。
 - 通过 Server酱 Turbo 分两条消息推送到个人微信。
+- 每天自动将“每日热点日报”和“AI 热点文章”分别同步到微信公众号「每日热搜榜」草稿箱，仅创建/更新草稿，不会自动发布或群发。
 - AI 文章以 Markdown 和 HTML 保存到 articles/，可通过 GitHub Pages 阅读。
 - 首页提供“每日热点日报 & 深度文章”入口，daily.html 按日期归档日报与 AI 文章。
 - data/archive.json 保存每日归档索引，生成任务每天自动追加并按日期倒序更新。
@@ -21,6 +22,9 @@
 |---|---|
 | DASHSCOPE_API_KEY | 调用阿里云百炼 Qwen 模型生成文章 |
 | SERVERCHAN_SENDKEY | Server酱 Turbo 个人微信推送密钥 |
+| WECHAT_APPID | 微信公众号 AppID |
+| WECHAT_APPSECRET | 微信公众号 AppSecret |
+| WECHAT_THUMB_MEDIA_ID | 公众号素材库中已上传的永久封面图片 Media ID |
 
 ### Server酱 Turbo
 
@@ -40,6 +44,33 @@
 不要把密钥写进代码、提交到仓库或发到公开 Issue。原来的 `DEEPSEEK_API_KEY` 不再被此工作流使用，可在确认迁移成功后自行删除。
 
 不要把密钥写进代码、提交到仓库或发到公开 Issue。
+
+## 微信公众号草稿箱同步
+
+每天生成成功后，工作流会调用微信公众号官方接口，将两份内容分别保存为草稿：
+- 《每日热点日报｜YYYY-MM-DD》
+- 当天 AI 热点文章
+
+**只同步到草稿箱，不会调用发布或群发接口。** 请登录「每日热搜榜」公众号后台，在内容管理/草稿箱中检查封面、排版、摘要和事实来源，人工编辑后再手动发布。
+
+首次配置步骤：
+
+1. 登录微信公众平台，进入“设置与开发 -> 基本配置”，获取公众号 AppID 和 AppSecret。AppSecret 只保存到 GitHub Secret，切勿提交到仓库。
+2. 在公众号后台的素材管理中上传一张封面图片，并确保获得的是**永久素材**的 media_id（不是图片 URL，也不是临时素材 ID）。
+3. 在仓库 Settings -> Secrets and variables -> Actions -> New repository secret 添加：
+   - WECHAT_APPID
+   - WECHAT_APPSECRET
+   - WECHAT_THUMB_MEDIA_ID
+4. 检查公众号接口权限及 IP 白名单要求。GitHub-hosted runner 的出口 IP 可能变化；如果公众号后台要求 IP 白名单，需使用可满足白名单要求的固定出口方案，否则接口可能返回 40164 invalid ip。
+5. 进入 Actions 手动运行 Daily AI Content and WeChat Push，查看 Sync daily digest and AI article to WeChat drafts 步骤日志，然后到公众号草稿箱确认两篇草稿。
+
+同步策略：
+- 每日首次运行创建日报和 AI 文章两篇草稿。
+- 同一天内容发生变化时，使用保存的 media_id 更新原草稿；内容未变化则跳过，避免重复创建。
+- 同步状态记录在 data/push/YYYY-MM-DD.json，其中保存草稿 media_id 和内容指纹。
+- 若更新已有草稿失败，工作流会停止并报错，不会盲目新建重复草稿。确认草稿状态后再处理状态记录。
+- 如公众号草稿箱中人工删除了某篇草稿，需先确认对应状态文件里的 media_id 已失效，再清除该条 wechat_drafts 状态后重跑。
+- 请确保公众号已开通草稿管理接口权限，并按微信公众平台当前规则完成账号认证/相关设置。
 
 ## 运行和验证
 
