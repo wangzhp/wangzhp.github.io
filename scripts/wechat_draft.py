@@ -1,0 +1,250 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""Create/update two WeChat Official Account drafts. Never publishes."""
+import hashlib
+import html
+import json
+import logging
+import os
+import re
+import time
+from datetime import datetime, timezone, timedelta
+from pathlib import Path
+
+import requests
+
+ROOT = Path(__file__).resolve().parent.parent
+DAILY = ROOT / "data/daily.json"
+STATE_DIR = ROOT / "data/push"
+CST = timezone(timedelta(hours=8))
+API = "https://api.weixin.qq.com/cgi-bin"
+logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+
+
+def load_state(date):
+    path = STATE_DIR / (date + ".json")
+    if path.exists():
+        try:
+            state = json.loads(path.read_text(encoding="utf-8"))
+            if isinstance(state, dict):
+                return state
+        except (OSError, ValueError):
+            logging.warning("推送状态文件损坏，将重新初始化")
+    return {"date": date}
+
+
+def save_state(state):
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
+    path = STATE_DIR / (state["date"] + ".json")
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
+    tmp.replace(path)
+
+
+def request_json(method, url, **kwargs):
+    try:
+        response = requests.request(method, url, timeout=45, **kwargs)
+        response.raise_for_status()
+        data = response.json()
+    except requests.Timeout as exc:
+        raise RuntimeError("微信公众号接口请求超时，请重新运行工作流。") from exc
+    except requests.RequestException as exc:
+        raise RuntimeError("微信公众号接口网络请求失败：" + str(exc)) from exc
+    except ValueError as exc:
+        raise RuntimeError("微信公众号接口返回的不是有效 JSON。") from exc
+    if not isinstance(data, dict):
+        raise RuntimeError("微信公众号接口返回格式异常。")
+    return data
+
+
+def get_access_token(appid, secret):
+    data = request_json("GET", API + "/token", params={
+        "grant_type": "client_credential", "appid": appid, "secret": secret
+    })
+    if data.get("errcode"):
+        raise RuntimeError("获取公众号 access_token 失败：" + str(data.get("errcode")) + " " + str(data.get("errmsg")))
+    token = data.get("access_token")
+    if not token:
+        raise RuntimeError("获取公众号 access_token 失败：响应中没有 access_token。")
+    return token
+
+
+def api_post(path, token, payload):
+    data = request_json("POST", API + path, params={"access_token": token},
+                        json=payload, headers={"Content-Type": "application/json"})
+    if data.get("errcode"):
+        raise RuntimeError("微信公众号接口 " + path + " 失败：" +
+                           str(data.get("errcode")) + " " + str(data.get("errmsg")))
+    return data
+
+
+def inline_markup(value):
+    value = html.escape(str(value or ""), quote=False)
+    value = re.sub(r"\[([^\]]+)\]\((https?://[^)\s]+)\)",
+                   r'<a href="\2">\1</a>', value)
+    value = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", value)
+    value = re.sub(r"(?<!\*)\*([^*]+)\*(?!\*)", r"<em>\1</em>", value)
+    return value
+
+
+def markdown_to_wechat(markdown_text):
+    """Small safe Markdown renderer; only emits WeChat-friendly HTML."""
+    output = []
+    in_list = False
+    for raw in (markdown_text or "").splitlines():
+        line = raw.strip()
+        if not line:
+            if in_list:
+                output.append("</ul>")
+                in_list = False
+            continue
+        if line in ("---", "***", "___"):
+            if in_list:
+                output.append("</ul>")
+                in_list = False
+            output.append("<hr/>")
+        elif line.startswith(("- ", "* ")):
+            if not in_list:
+                output.append('<ul style="padding-left:1.5em;">')
+                in_list = True
+            output.append("<li>" + inline_markup(line[2:]) + "</li>")
+        else:
+            if in_list:
+                output.append("</ul>")
+                in_list = False
+            if line.startswith("### "):
+                output.append('<h3 style="font-size:18px;line-height:1.6;margin:24px 0 12px;">' + inline_markup(line[4:]) + "</h3>")
+            elif line.startswith("## "):
+                output.append('<h2 style="font-size:21px;line-height:1.6;margin:28px 0 14px;border-left:4px solid #d94836;padding-left:10px;">' + inline_markup(line[3:]) + "</h2>")
+            elif line.startswith("# "):
+                output.append("<h2>" + inline_markup(line[2:]) + "</h2>")
+            elif line.startswith("> "):
+                output.append('<blockquote style="margin:16px 0;padding:10px 14px;background:#f6f6f6;color:#666;border-left:3px solid #ccc;">' + inline_markup(line[2:]) + "</blockquote>")
+            else:
+                output.append('<p style="font-size:16px;line-height:1.9;margin:0 0 16px;color:#333;">' + inline_markup(line) + "</p>")
+    if in_list:
+        output.append("</ul>")
+    return "\n".join(output)
+
+
+def make_article(title, author, digest, markdown, source_url, cover_id):
+    content = markdown_to_wechat(markdown)
+    if source_url:
+        content += '<p style="margin-top:28px;color:#888;font-size:13px;">网页阅读：<a href="' + html.escape(source_url, quote=True) + '">' + html.escape(source_url) + "</a></p>"
+    content += '<p style="margin-top:24px;color:#999;font-size:12px;">本文由 AI 辅助整理，发布前请人工核实信息来源与事实。</p>'
+    if len(content) >= 20000:
+        raise RuntimeError("转换后的公众号正文超过 20000 字符，请精简内容后再同步。")
+    if len(content.encode("utf-8")) >= 1024 * 1024:
+        raise RuntimeError("公众号正文超过 1MB 限制。")
+    return {
+        "article_type": "news",
+        "title": title[:32],
+        "author": author[:16],
+        "digest": (digest or "")[:120],
+        "content": content,
+        "content_source_url": source_url or "",
+        "thumb_media_id": cover_id,
+        "need_open_comment": 0,
+        "only_fans_can_comment": 0
+    }
+
+
+def sync_one(token, state, key, article):
+    fingerprint = hashlib.sha256(json.dumps(article, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()
+    draft_state = state.setdefault("wechat_drafts", {}).setdefault(key, {})
+    if draft_state.get("content_hash") == fingerprint and draft_state.get("media_id"):
+        logging.info("%s 草稿内容未变化，跳过重复同步。media_id=%s", key, draft_state["media_id"])
+        return
+
+    old_media_id = draft_state.get("media_id")
+    if old_media_id:
+        try:
+            api_post("/draft/update", token, {
+                "media_id": old_media_id, "index": 0, "articles": article
+            })
+            draft_state.update({
+                "content_hash": fingerprint,
+                "updated_at": datetime.now(CST).isoformat(),
+                "status": "updated"
+            })
+            save_state(state)
+            logging.info("%s 已更新原有公众号草稿。media_id=%s", key, old_media_id)
+            return
+        except RuntimeError as exc:
+            logging.warning("%s 更新原草稿失败，将尝试新建草稿：%s", key, exc)
+
+    result = api_post("/draft/add", token, {"articles": [article]})
+    media_id = result.get("media_id")
+    if not media_id:
+        raise RuntimeError(key + " 创建草稿失败：微信响应中没有 media_id。")
+    draft_state.update({
+        "media_id": media_id,
+        "content_hash": fingerprint,
+        "created_at": datetime.now(CST).isoformat(),
+        "status": "created"
+    })
+    save_state(state)
+    logging.info("%s 已创建公众号草稿。media_id=%s", key, media_id)
+
+
+def main():
+    appid = os.getenv("WECHAT_APPID", "").strip()
+    secret = os.getenv("WECHAT_APPSECRET", "").strip()
+    cover_id = os.getenv("WECHAT_THUMB_MEDIA_ID", "").strip()
+    author = os.getenv("WECHAT_AUTHOR", "每日热搜榜").strip()
+    if not appid or not secret:
+        raise RuntimeError("缺少 GitHub Secrets：WECHAT_APPID、WECHAT_APPSECRET。")
+    if not cover_id:
+        raise RuntimeError("缺少 GitHub Secret：WECHAT_THUMB_MEDIA_ID。请先在公众号素材库上传一张永久封面图并配置其 media_id。")
+    if not DAILY.exists():
+        raise FileNotFoundError("data/daily.json 不存在，请先运行 scripts/generate_daily.py。")
+
+    daily = json.loads(DAILY.read_text(encoding="utf-8"))
+    date = daily.get("date") or datetime.now(CST).strftime("%Y-%m-%d")
+    state = load_state(date)
+    digest_md = str(daily.get("digest_markdown") or "").strip()
+    article_data = daily.get("article") or {}
+    article_md = str(article_data.get("markdown") or "").strip()
+    if not digest_md or not article_md:
+        raise RuntimeError("data/daily.json 缺少日报或 AI 文章正文，停止同步。")
+
+    digest_title = "每日热点日报｜" + date
+    digest_summary = "汇总今日多平台热点，快速了解值得关注的新闻话题。"
+    digest_article = make_article(
+        digest_title, author, digest_summary, digest_md,
+        "https://wangzhp.github.io/daily.html", cover_id
+    )
+    ai_title = str(article_data.get("title") or ("每日热点深度文章｜" + date))
+    ai_summary = str(article_data.get("summary") or "")
+    ai_article = make_article(
+        ai_title, author, ai_summary, article_md,
+        str(article_data.get("url") or ("https://wangzhp.github.io/articles/" + date + ".html")),
+        cover_id
+    )
+
+    token = get_access_token(appid, secret)
+    try:
+        sync_one(token, state, "digest", digest_article)
+    except RuntimeError as exc:
+        if "40001" in str(exc) or "42001" in str(exc):
+            token = get_access_token(appid, secret)
+            sync_one(token, state, "digest", digest_article)
+        else:
+            raise
+    try:
+        sync_one(token, state, "article", ai_article)
+    except RuntimeError as exc:
+        if "40001" in str(exc) or "42001" in str(exc):
+            token = get_access_token(appid, secret)
+            sync_one(token, state, "article", ai_article)
+        else:
+            raise
+
+    state["wechat_draft_sync_at"] = datetime.now(CST).isoformat()
+    state["wechat_draft_sync_status"] = "success"
+    save_state(state)
+    logging.info("两篇公众号草稿已同步完成；没有调用发布/群发接口，请到公众号后台人工审核。")
+
+
+if __name__ == "__main__":
+    main()
