@@ -8,18 +8,19 @@
   "wechat_drafts": {
     "digest": {
       "media_id": "haJ5C-UZAUUEQxGzU3qdoDdfpoPrihKCQI2aCftL9UYFdZb0a7uVu4ORgc-6Hm26",
-      "content_hash": "201c5bc13a68f997058d66a036ccd3e7463bc4d69e1cd9c1136de6920325c2f7",
+      "content_hash": "fcab6a4ead7510eba66ac9cd9471c320695bc83087b677d1df97edfd0ac4fe59",
       "created_at": "2026-12-23T00:46:12.694552+08:00",
       "status": "updated",
-      "updated_at": "2026-12-23T00:53:02.284075+08:00"
+      "updated_at": "2026-12-23T01:00:10.676712+08:00"
     },
     "article": {
       "media_id": "haJ5C-UZAUUEQxGzU3qdoIrmik9WnYjRa2lxWmuIlsWmo7FpCjxPv_jOzsBEgjgT",
-      "content_hash": "ee90f10fe337597abbe628b64779bb8fff30bfb78f8c43e8f40208754bc9c963",
+      "content_hash": "25a126cbcd761194c782dfac25b86d69f6842abeb3aa75a3fa0f425762fde71a",
       "created_at": "2026-12-23T00:53:06.010924+08:00",
-      "status": "created"
+      "status": "updated",
+      "updated_at": "2026-12-23T01:00:12.351373+08:00"
     }
   },
-  "wechat_draft_sync_at": "2026-12-23T00:53:06.011890+08:00",
+  "wechat_draft_sync_at": "2026-12-23T01:00:12.353365+08:00",
   "wechat_draft_sync_status": "success"
 }
