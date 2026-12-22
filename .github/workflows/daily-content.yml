@@ -23,24 +23,31 @@ jobs:
         uses: actions/checkout@v4
         with:
           clean: true
-
-      - name: Check Windows runner environment
-        shell: pwsh
-        run: |
-          python --version
-          git --version
-          Write-Host "Runner outbound IPv4:"
-          curl.exe -4 --fail --silent --show-error https://checkip.amazonaws.com
+          persist-credentials: true
 
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
 
+      - name: Check Windows runner environment
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          python --version
+          if ($LASTEXITCODE -ne 0) { throw "Python is not available." }
+          git --version
+          if ($LASTEXITCODE -ne 0) { throw "Git is not available." }
+          Write-Host "Runner outbound IPv4:"
+          curl.exe -4 --max-time 15 --fail --silent --show-error https://checkip.amazonaws.com
+          if ($LASTEXITCODE -ne 0) { throw "Could not determine runner outbound IPv4." }
+
       - name: Install dependencies
         shell: pwsh
         run: |
+          $ErrorActionPreference = "Stop"
           python -m pip install --upgrade pip
+          if ($LASTEXITCODE -ne 0) { throw "pip upgrade failed." }
           python -m pip install -r scripts/requirements.txt
           if ($LASTEXITCODE -ne 0) { throw "Dependency installation failed." }
 
@@ -55,10 +62,33 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Daily content generation failed." }
 
       - name: Commit generated article before sending
-        uses: stefanzweifel/git-auto-commit-action@v5
-        with:
-          commit_message: "content: publish daily AI article"
-          file_pattern: "data/daily.json data/archive.json articles/*.md articles/*.html"
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add -A -- data/daily.json data/archive.json "articles/*.md" "articles/*.html"
+          if ($LASTEXITCODE -ne 0) { throw "Git add generated content failed." }
+
+          git diff --cached --quiet
+          $diffExit = $LASTEXITCODE
+
+          if ($diffExit -eq 1) {
+            git commit -m "content: publish daily AI article"
+            if ($LASTEXITCODE -ne 0) { throw "Git commit failed." }
+
+            git push
+            if ($LASTEXITCODE -ne 0) { throw "Git push failed." }
+
+            Write-Host "Generated content committed and pushed."
+          }
+          elseif ($diffExit -eq 0) {
+            Write-Host "No generated content changes to commit."
+          }
+          else {
+            throw "Git diff failed with exit code $diffExit."
+          }
 
       - name: Send two WeChat messages
         env:
@@ -80,7 +110,37 @@ jobs:
 
       - name: Save push status even if one message failed
         if: always()
-        uses: stefanzweifel/git-auto-commit-action@v5
-        with:
-          commit_message: "chore: record daily WeChat push status"
-          file_pattern: "data/push/*.json data/wechat_media.json"
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          if (Test-Path "data/push") {
+            git add -A -- data/push/
+            if ($LASTEXITCODE -ne 0) { throw "Git add push status failed." }
+          }
+
+          if (Test-Path "data/wechat_media.json") {
+            git add -A -- data/wechat_media.json
+            if ($LASTEXITCODE -ne 0) { throw "Git add WeChat media cache failed." }
+          }
+
+          git diff --cached --quiet
+          $diffExit = $LASTEXITCODE
+
+          if ($diffExit -eq 1) {
+            git commit -m "chore: record daily WeChat push status"
+            if ($LASTEXITCODE -ne 0) { throw "Push status commit failed." }
+
+            git push
+            if ($LASTEXITCODE -ne 0) { throw "Push status push failed." }
+
+            Write-Host "WeChat push status committed and pushed."
+          }
+          elseif ($diffExit -eq 0) {
+            Write-Host "No push status changes to commit."
+          }
+          else {
+            throw "Git diff failed with exit code $diffExit."
+          }
