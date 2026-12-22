@@ -32,7 +32,7 @@ jobs:
           python-version: '3.11'
 
       - name: Check Windows runner environment
-        shell: pwsh
+        shell: powershell
         run: |
           $ErrorActionPreference = "Stop"
           python --version
@@ -44,7 +44,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Could not determine runner outbound IPv4." }
 
       - name: Install dependencies
-        shell: pwsh
+        shell: powershell
         run: |
           $ErrorActionPreference = "Stop"
           python -m pip install --upgrade pip
@@ -57,13 +57,13 @@ jobs:
           DASHSCOPE_API_KEY: ${{ secrets.DASHSCOPE_API_KEY }}
           DASHSCOPE_BASE_URL: ${{ vars.DASHSCOPE_BASE_URL }}
           DASHSCOPE_MODEL: qwen4-max
-        shell: pwsh
+        shell: powershell
         run: |
           python scripts/generate_daily.py
           if ($LASTEXITCODE -ne 0) { throw "Daily content generation failed." }
 
       - name: Commit generated article before sending
-        shell: pwsh
+        shell: powershell
         run: |
           $ErrorActionPreference = "Stop"
           git config user.name "github-actions[bot]"
@@ -94,7 +94,7 @@ jobs:
       - name: Send two WeChat messages
         env:
           SERVERCHAN_SENDKEY: ${{ secrets.SERVERCHAN_SENDKEY }}
-        shell: pwsh
+        shell: powershell
         run: |
           python scripts/send_daily.py
           if ($LASTEXITCODE -ne 0) { throw "ServerChan notification failed." }
@@ -104,14 +104,14 @@ jobs:
           WECHAT_APPID: ${{ secrets.WECHAT_APPID }}
           WECHAT_APPSECRET: ${{ secrets.WECHAT_APPSECRET }}
           WECHAT_AUTHOR: 每日热搜榜
-        shell: pwsh
+        shell: powershell
         run: |
           python scripts/wechat_draft.py
           if ($LASTEXITCODE -ne 0) { throw "WeChat draft synchronization failed." }
 
       - name: Save push status even if one message failed
         if: always() && steps.checkout.outcome == 'success'
-        shell: pwsh
+        shell: powershell
         run: |
           $ErrorActionPreference = "Stop"
           git config user.name "github-actions[bot]"
