@@ -205,7 +205,7 @@ def decode_unicode_escapes(value):
     text = str(value or "")
     # Consume all consecutive backslashes before 'uXXXX'. Repeat because
     # decoding \\u005c can itself expose another Unicode escape sequence.
-    pattern = re.compile(r"\\\\+u([0-9a-fA-F]{4})")
+    pattern = re.compile(r"\\+u([0-9a-fA-F]{4})")
     for _ in range(5):
         decoded = pattern.sub(
             lambda match: chr(int(match.group(1), 16)),
@@ -318,7 +318,7 @@ def make_article(title, author, digest, markdown, source_url, cover_id):
     digest = decode_unicode_escapes(digest)
     markdown = decode_unicode_escapes(markdown)
     content = decode_unicode_escapes(markdown_to_wechat(markdown))
-    if re.search(r"\\\\+u[0-9a-fA-F]{4}", content):
+    if re.search(r"\\+u[0-9a-fA-F]{4}", content):
         raise RuntimeError("公众号正文仍包含未解码的 Unicode 转义序列，已停止同步，避免发布乱码。")
     if source_url:
         content += '<p style="margin-top:28px;color:#888;font-size:13px;">网页阅读：<a href="' + html.escape(source_url, quote=True) + '">' + html.escape(source_url) + "</a></p>"
