@@ -43,7 +43,7 @@ def main():
     api_key=os.getenv("DASHSCOPE_API_KEY","").strip()
     if not api_key: raise RuntimeError("缺少 GitHub Secret：DASHSCOPE_API_KEY（阿里云百炼 API Key）")
     # 默认使用百炼北京地域兼容接口；如 API Key 属于其他地域，请设置 DASHSCOPE_BASE_URL 为该地域控制台提供的地址。
-    base=os.getenv("DASHSCOPE_BASE_URL","https://dashscope.aliyuncs.com/compatible-mode/v1").rstrip("/")
+    base=(os.getenv("DASHSCOPE_BASE_URL","").strip() or "https://dashscope.aliyuncs.com/compatible-mode/v1").rstrip("/")
     model=os.getenv("DASHSCOPE_MODEL","qwen4-max")
     prompt=("请根据这些平台热榜标题，写一篇适合微信公众号的原创热点观察文章。"
       "输入只有标题、平台、排名和链接，不能假装阅读过新闻全文；不得编造人物、时间、地点、数据或事件细节。"
