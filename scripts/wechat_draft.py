@@ -201,15 +201,21 @@ def get_cover_media_id(token):
 
 
 def decode_unicode_escapes(value):
-    """Decode literal JSON-style \\uXXXX sequences without corrupting existing Chinese text."""
+    """Decode one or more layers of literal JSON-style Unicode escapes."""
     text = str(value or "")
-    text = re.sub(
-        r"\\u([0-9a-fA-F]{4})",
-        lambda match: chr(int(match.group(1), 16)),
-        text
-    )
-    # Join UTF-16 surrogate pairs that may have been represented as two \\uXXXX escapes.
-    return text.encode("utf-16", "surrogatepass").decode("utf-16")
+    # Consume all consecutive backslashes before 'uXXXX'. Repeat because
+    # decoding \\u005c can itself expose another Unicode escape sequence.
+    pattern = re.compile(r"\\\\+u([0-9a-fA-F]{4})")
+    for _ in range(5):
+        decoded = pattern.sub(
+            lambda match: chr(int(match.group(1), 16)),
+            text
+        )
+        if decoded == text:
+            break
+        text = decoded
+    # Join valid UTF-16 surrogate pairs (for example emoji) after decoding.
+    return text.encode("utf-16-le", "surrogatepass").decode("utf-16-le", "replace")
 
 
 def inline_markup(value):
@@ -311,7 +317,9 @@ def make_article(title, author, digest, markdown, source_url, cover_id):
     author = normalize_author(author)
     digest = decode_unicode_escapes(digest)
     markdown = decode_unicode_escapes(markdown)
-    content = markdown_to_wechat(markdown)
+    content = decode_unicode_escapes(markdown_to_wechat(markdown))
+    if re.search(r"\\\\+u[0-9a-fA-F]{4}", content):
+        raise RuntimeError("公众号正文仍包含未解码的 Unicode 转义序列，已停止同步，避免发布乱码。")
     if source_url:
         content += '<p style="margin-top:28px;color:#888;font-size:13px;">网页阅读：<a href="' + html.escape(source_url, quote=True) + '">' + html.escape(source_url) + "</a></p>"
     content += '<p style="margin-top:24px;color:#999;font-size:12px;">本文由 AI 辅助整理，发布前请人工核实信息来源与事实。</p>'
@@ -335,7 +343,7 @@ def make_article(title, author, digest, markdown, source_url, cover_id):
 def sync_one(token, state, key, article):
     # Bump this when HTML/content normalization changes so existing drafts are refreshed in place.
     fingerprint = hashlib.sha256(json.dumps(
-        {"format_version": 3, "article": article},
+        {"format_version": 4, "article": article},
         ensure_ascii=False, sort_keys=True
     ).encode("utf-8")).hexdigest()
     draft_state = state.setdefault("wechat_drafts", {}).setdefault(key, {})
