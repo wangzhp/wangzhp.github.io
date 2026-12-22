@@ -198,6 +198,44 @@
       color: #e6ffd4;
     }
 
+    /* 每日内容入口 */
+    .daily-entry {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      align-items: center;
+      gap: 18px;
+      margin: 0 0 28px;
+      padding: 22px 25px;
+      border: 1px solid #f0dfd4;
+      border-radius: 16px;
+      background: linear-gradient(115deg, #fffaf5 0%, #fff 72%);
+      box-shadow: 0 7px 22px rgba(130, 75, 40, .055);
+    }
+    .daily-entry-copy { min-width: 0; }
+    .daily-entry-kicker {
+      display: inline-flex; align-items: center; gap: 6px;
+      color: #d66b35; font-size: 12px; font-weight: 750;
+      letter-spacing: .5px; margin-bottom: 8px;
+    }
+    .daily-entry h2 { font-size: 20px; line-height: 1.45; margin-bottom: 6px; }
+    .daily-entry p { color: #818995; font-size: 13px; line-height: 1.7; }
+    .daily-entry-actions { display: flex; flex-wrap: wrap; gap: 9px; }
+    .daily-entry-btn {
+      display: inline-flex; align-items: center; justify-content: center;
+      min-height: 42px; padding: 0 17px; border-radius: 10px;
+      text-decoration: none; font-size: 13px; font-weight: 750;
+      color: #fff; background: #ef7545; transition: transform .2s, box-shadow .2s;
+      box-shadow: 0 4px 12px rgba(239,117,69,.18);
+    }
+    .daily-entry-btn.secondary { color: #d66b35; background: #fff; border: 1px solid #f2c9b5; box-shadow: none; }
+    .daily-entry-btn:hover { transform: translateY(-2px); }
+    @media (max-width: 640px) {
+      .daily-entry { grid-template-columns: 1fr; padding: 19px 17px; gap: 14px; }
+      .daily-entry h2 { font-size: 18px; }
+      .daily-entry-actions { display: grid; grid-template-columns: 1fr 1fr; }
+      .daily-entry-btn { padding: 0 9px; }
+    }
+
     /* =========================
        热搜平台导航
        ========================= */
@@ -509,6 +547,19 @@
 
       </div>
 
+    </section>
+
+    <!-- 每日自动生成内容入口 -->
+    <section class="daily-entry" aria-labelledby="dailyEntryTitle">
+      <div class="daily-entry-copy">
+        <div class="daily-entry-kicker">✦ AI 每日内容 · 持续归档</div>
+        <h2 id="dailyEntryTitle">每日热点日报 &amp; 深度文章</h2>
+        <p>查看每天自动整理的多平台热点日报、AI 深度解读文章，以及往期内容归档。</p>
+      </div>
+      <div class="daily-entry-actions">
+        <a class="daily-entry-btn" href="daily.html">查看每日内容</a>
+        <a class="daily-entry-btn secondary" href="articles/">文章目录</a>
+      </div>
     </section>
 
     <!-- 热搜标题 -->
