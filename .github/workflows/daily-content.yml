@@ -53,10 +53,32 @@ jobs:
           [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
           [Console]::InputEncoding = New-Object System.Text.UTF8Encoding($false)
           $ErrorActionPreference = "Stop"
-          & $env:PYTHON -m pip install --upgrade pip
-          if ($LASTEXITCODE -ne 0) { throw "pip upgrade failed." }
-          & $env:PYTHON -m pip install -r scripts/requirements.txt
-          if ($LASTEXITCODE -ne 0) { throw "Dependency installation failed." }
+
+          function Invoke-WithRetry {
+            param(
+              [scriptblock]$Action,
+              [int]$MaxAttempts = 3,
+              [int]$DelaySeconds = 20,
+              [string]$TaskName = "任务"
+            )
+            for ($attempt = 1; $attempt -le $MaxAttempts; $attempt++) {
+              Write-Host "$TaskName：第 $attempt/$MaxAttempts 次执行"
+              & $Action
+              $exitCode = $LASTEXITCODE
+              if ($exitCode -eq 0) {
+                Write-Host "$TaskName 执行成功"
+                return
+              }
+              if ($attempt -lt $MaxAttempts) {
+                Write-Warning "$TaskName 失败，退出码 $exitCode；$DelaySeconds 秒后重试"
+                Start-Sleep -Seconds $DelaySeconds
+              }
+            }
+            throw "$TaskName 连续 $MaxAttempts 次失败，最后退出码：$exitCode"
+          }
+
+          Invoke-WithRetry -TaskName "升级 pip" -MaxAttempts 3 -DelaySeconds 15 -Action { & $env:PYTHON -m pip install --upgrade pip }
+          Invoke-WithRetry -TaskName "安装项目依赖" -MaxAttempts 3 -DelaySeconds 20 -Action { & $env:PYTHON -m pip install -r scripts/requirements.txt }
 
       - name: Generate daily digest and AI article
         env:
@@ -68,8 +90,31 @@ jobs:
           $OutputEncoding = New-Object System.Text.UTF8Encoding($false)
           [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
           [Console]::InputEncoding = New-Object System.Text.UTF8Encoding($false)
-          & $env:PYTHON scripts/generate_daily.py
-          if ($LASTEXITCODE -ne 0) { throw "Daily content generation failed." }
+
+          function Invoke-WithRetry {
+            param(
+              [scriptblock]$Action,
+              [int]$MaxAttempts = 3,
+              [int]$DelaySeconds = 20,
+              [string]$TaskName = "任务"
+            )
+            for ($attempt = 1; $attempt -le $MaxAttempts; $attempt++) {
+              Write-Host "$TaskName：第 $attempt/$MaxAttempts 次执行"
+              & $Action
+              $exitCode = $LASTEXITCODE
+              if ($exitCode -eq 0) {
+                Write-Host "$TaskName 执行成功"
+                return
+              }
+              if ($attempt -lt $MaxAttempts) {
+                Write-Warning "$TaskName 失败，退出码 $exitCode；$DelaySeconds 秒后重试"
+                Start-Sleep -Seconds $DelaySeconds
+              }
+            }
+            throw "$TaskName 连续 $MaxAttempts 次失败，最后退出码：$exitCode"
+          }
+
+          Invoke-WithRetry -TaskName "生成日报和 AI 文章" -MaxAttempts 2 -DelaySeconds 30 -Action { & $env:PYTHON scripts/generate_daily.py }
 
       - name: Commit generated article before sending
         shell: powershell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File {0}
@@ -91,8 +136,7 @@ jobs:
             git commit -m "content: publish daily AI article"
             if ($LASTEXITCODE -ne 0) { throw "Git commit failed." }
 
-            git push
-            if ($LASTEXITCODE -ne 0) { throw "Git push failed." }
+            Invoke-WithRetry -TaskName "推送生成内容到 GitHub" -MaxAttempts 3 -DelaySeconds 15 -Action { git push }
 
             Write-Host "Generated content committed and pushed."
           }
@@ -111,8 +155,31 @@ jobs:
           $OutputEncoding = New-Object System.Text.UTF8Encoding($false)
           [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
           [Console]::InputEncoding = New-Object System.Text.UTF8Encoding($false)
-          & $env:PYTHON scripts/send_daily.py
-          if ($LASTEXITCODE -ne 0) { throw "ServerChan notification failed." }
+
+          function Invoke-WithRetry {
+            param(
+              [scriptblock]$Action,
+              [int]$MaxAttempts = 3,
+              [int]$DelaySeconds = 20,
+              [string]$TaskName = "任务"
+            )
+            for ($attempt = 1; $attempt -le $MaxAttempts; $attempt++) {
+              Write-Host "$TaskName：第 $attempt/$MaxAttempts 次执行"
+              & $Action
+              $exitCode = $LASTEXITCODE
+              if ($exitCode -eq 0) {
+                Write-Host "$TaskName 执行成功"
+                return
+              }
+              if ($attempt -lt $MaxAttempts) {
+                Write-Warning "$TaskName 失败，退出码 $exitCode；$DelaySeconds 秒后重试"
+                Start-Sleep -Seconds $DelaySeconds
+              }
+            }
+            throw "$TaskName 连续 $MaxAttempts 次失败，最后退出码：$exitCode"
+          }
+
+          Invoke-WithRetry -TaskName "发送 Server酱通知" -MaxAttempts 2 -DelaySeconds 20 -Action { & $env:PYTHON scripts/send_daily.py }
 
       - name: Sync daily digest and AI article to WeChat drafts
         env:
@@ -155,8 +222,7 @@ jobs:
             git commit -m "chore: record daily WeChat push status"
             if ($LASTEXITCODE -ne 0) { throw "Push status commit failed." }
 
-            git push
-            if ($LASTEXITCODE -ne 0) { throw "Push status push failed." }
+            Invoke-WithRetry -TaskName "推送公众号同步状态到 GitHub" -MaxAttempts 3 -DelaySeconds 15 -Action { git push }
 
             Write-Host "WeChat push status committed and pushed."
           }
