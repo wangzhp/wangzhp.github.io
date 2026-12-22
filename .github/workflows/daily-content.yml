@@ -19,7 +19,7 @@ jobs:
     runs-on: [self-hosted, Windows, X64]
     timeout-minutes: 60
     env:
-      PYTHON: 'G:\\Python311\\python.exe'
+      PYTHON: 'G:\Python311\python.exe'
     steps:
       - name: Checkout
         id: checkout
