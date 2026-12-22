@@ -31,6 +31,9 @@ jobs:
       - name: Check Windows runner environment
         shell: powershell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File {0}
         run: |
+          $OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+          [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+          [Console]::InputEncoding = New-Object System.Text.UTF8Encoding($false)
           $ErrorActionPreference = "Stop"
           if (-not (Test-Path $env:PYTHON)) { throw "Python executable not found at $env:PYTHON. Check the runner's G: drive and Python installation." }
           & $env:PYTHON --version
@@ -44,6 +47,9 @@ jobs:
       - name: Install dependencies
         shell: powershell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File {0}
         run: |
+          $OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+          [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+          [Console]::InputEncoding = New-Object System.Text.UTF8Encoding($false)
           $ErrorActionPreference = "Stop"
           & $env:PYTHON -m pip install --upgrade pip
           if ($LASTEXITCODE -ne 0) { throw "pip upgrade failed." }
@@ -57,12 +63,18 @@ jobs:
           DASHSCOPE_MODEL: qwen4-max
         shell: powershell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File {0}
         run: |
+          $OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+          [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+          [Console]::InputEncoding = New-Object System.Text.UTF8Encoding($false)
           & $env:PYTHON scripts/generate_daily.py
           if ($LASTEXITCODE -ne 0) { throw "Daily content generation failed." }
 
       - name: Commit generated article before sending
         shell: powershell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File {0}
         run: |
+          $OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+          [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+          [Console]::InputEncoding = New-Object System.Text.UTF8Encoding($false)
           $ErrorActionPreference = "Stop"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -94,6 +106,9 @@ jobs:
           SERVERCHAN_SENDKEY: ${{ secrets.SERVERCHAN_SENDKEY }}
         shell: powershell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File {0}
         run: |
+          $OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+          [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+          [Console]::InputEncoding = New-Object System.Text.UTF8Encoding($false)
           & $env:PYTHON scripts/send_daily.py
           if ($LASTEXITCODE -ne 0) { throw "ServerChan notification failed." }
 
@@ -104,6 +119,9 @@ jobs:
           WECHAT_AUTHOR: 每日热搜榜
         shell: powershell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File {0}
         run: |
+          $OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+          [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+          [Console]::InputEncoding = New-Object System.Text.UTF8Encoding($false)
           & $env:PYTHON scripts/wechat_draft.py
           if ($LASTEXITCODE -ne 0) { throw "WeChat draft synchronization failed." }
 
@@ -111,6 +129,9 @@ jobs:
         if: always() && steps.checkout.outcome == 'success'
         shell: powershell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File {0}
         run: |
+          $OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+          [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+          [Console]::InputEncoding = New-Object System.Text.UTF8Encoding($false)
           $ErrorActionPreference = "Stop"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
