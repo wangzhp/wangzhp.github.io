@@ -108,11 +108,52 @@ def main():
         detail=resp.text[:1000].replace(api_key,"[已隐藏]")
         raise RuntimeError(f"百炼 API 请求失败（HTTP {resp.status_code}）：{detail}")
 
+    def parse_article_payload(value, stage):
+        """兼容模型返回 JSON 对象、单元素数组及文本内容块。"""
+        if isinstance(value, list):
+            candidates=[x for x in value if isinstance(x,dict) and any(k in x for k in ("title","summary","content"))]
+            if candidates:
+                value=candidates[0]
+            elif value and all(isinstance(x,str) for x in value):
+                value="".join(value)
+            else:
+                raise RuntimeError(f"{stage}返回了无法识别的 JSON 数组，本次不保存文章。")
+        if isinstance(value, dict):
+            return value
+        if not isinstance(value, str):
+            raise RuntimeError(f"{stage}返回内容类型异常：{type(value).__name__}，本次不保存文章。")
+        raw=value.strip()
+        raw=re.sub(r"^\x60{3}(?:json)?\\s*|\\s*\x60{3}$","",raw,flags=re.I)
+        try:
+            parsed=json.loads(raw)
+        except ValueError as exc:
+            raise RuntimeError(f"{stage}不是有效 JSON，本次不保存文章。") from exc
+        if isinstance(parsed,list):
+            candidates=[x for x in parsed if isinstance(x,dict) and any(k in x for k in ("title","summary","content"))]
+            if candidates:
+                return candidates[0]
+        if not isinstance(parsed,dict):
+            raise RuntimeError(f"{stage}顶层结构不是 JSON 对象，本次不保存文章。")
+        return parsed
+
+    def get_message_text(content):
+        if isinstance(content,str):
+            return content
+        if isinstance(content,list):
+            parts=[]
+            for part in content:
+                if isinstance(part,str):
+                    parts.append(part)
+                elif isinstance(part,dict) and isinstance(part.get("text"),str):
+                    parts.append(part["text"])
+            return "\\n".join(parts)
+        return ""
+
     try:
-        raw=resp.json()["choices"][0]["message"]["content"].strip()
+        raw=resp.json()["choices"][0]["message"]["content"]
     except (ValueError, KeyError, IndexError, TypeError) as exc:
         raise RuntimeError("百炼返回内容格式异常，未找到 choices[0].message.content。") from exc
-    obj=json.loads(raw)
+    obj=parse_article_payload(get_message_text(raw),"Qwen 首次生成")
     title=str(obj.get("title") or "").strip()[:80]
     summary=str(obj.get("summary") or "").strip()[:300]
     body=str(obj.get("content") or "").strip()
@@ -141,7 +182,8 @@ def main():
             retry_choice=retry.json()["choices"][0]
             if retry_choice.get("finish_reason")=="length":
                 raise RuntimeError("Qwen 重写结果达到 Token 上限，疑似被截断；本次不保存文章。")
-            retry_obj=json.loads(retry_choice["message"]["content"].strip())
+            retry_content=get_message_text(retry_choice["message"]["content"])
+            retry_obj=parse_article_payload(retry_content,"Qwen 重写")
             retry_title=str(retry_obj.get("title") or "").strip()[:80]
             retry_summary=str(retry_obj.get("summary") or "").strip()[:300]
             retry_body=str(retry_obj.get("content") or "").strip()
