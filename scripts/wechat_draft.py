@@ -204,7 +204,7 @@ def decode_unicode_escapes(value):
     """Decode literal JSON-style \\uXXXX sequences without corrupting existing Chinese text."""
     text = str(value or "")
     text = re.sub(
-        r"\\\\u([0-9a-fA-F]{4})",
+        r"\\u([0-9a-fA-F]{4})",
         lambda match: chr(int(match.group(1), 16)),
         text
     )
