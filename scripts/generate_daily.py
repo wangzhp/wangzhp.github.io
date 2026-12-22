@@ -175,6 +175,29 @@ def main():
     html_path.write_text(page,encoding="utf-8")
     DAILY.parent.mkdir(parents=True,exist_ok=True)
     DAILY.write_text(json.dumps({"date":date,"generated_at":datetime.now(CST).isoformat(),"hot_update_time":data.get("update_time"),"digest_markdown":"\n".join(digest),"article":{"title":title,"summary":summary,"markdown":body,"markdown_path":"articles/"+date+".md","html_path":"articles/"+date+".html","url":url},"topic_count":len(topics)},ensure_ascii=False,indent=2),encoding="utf-8")
+    # 更新每日内容归档：保留历史日期，按日期去重并倒序排列
+    archive_path=ROOT/"data/archive.json"
+    try:
+        archive=json.loads(archive_path.read_text(encoding="utf-8")) if archive_path.exists() else []
+        if not isinstance(archive,list): archive=[]
+    except (OSError,ValueError,TypeError):
+        archive=[]
+    archive_item={
+        "date":date,
+        "generated_at":datetime.now(CST).isoformat(),
+        "hot_update_time":data.get("update_time"),
+        "digest_markdown":"\\n".join(digest),
+        "article":{
+            "title":title,"summary":summary,
+            "markdown_path":"articles/"+date+".md",
+            "html_path":"articles/"+date+".html",
+            "url":url
+        }
+    }
+    archive=[item for item in archive if item.get("date")!=date]
+    archive.append(archive_item)
+    archive.sort(key=lambda item:str(item.get("date","")),reverse=True)
+    archive_path.write_text(json.dumps(archive,ensure_ascii=False,indent=2),encoding="utf-8")
     logging.info("日报和公众号文章生成成功，正文约 %s 个中文字符",body_length)
 
 if __name__=="__main__": main()
