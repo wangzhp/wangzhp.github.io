@@ -2,6 +2,7 @@
 # -*- coding: utf-8 -*-
 """Create/update two WeChat Official Account drafts. Never publishes."""
 import hashlib
+import io
 import html
 import json
 import logging
@@ -12,7 +13,7 @@ from datetime import datetime, timezone, timedelta
 from pathlib import Path
 
 import requests
-import cairosvg
+from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parent.parent
 DAILY = ROOT / "data/daily.json"
@@ -91,6 +92,61 @@ def api_post(path, token, payload):
     return data
 
 
+def render_cover_png():
+    """Render a 1200x675 WeChat cover with Pillow; no native Cairo dependency."""
+    width, height = 1200, 675
+    image = Image.new("RGB", (width, height))
+    pixels = image.load()
+    top = (10, 28, 62)
+    bottom = (16, 69, 105)
+    for y in range(height):
+        ratio = y / max(1, height - 1)
+        color = tuple(int(top[i] * (1 - ratio) + bottom[i] * ratio) for i in range(3))
+        for x in range(width):
+            pixels[x, y] = color
+
+    draw = ImageDraw.Draw(image, "RGBA")
+    # Subtle geometric light effects and decorative rings.
+    draw.ellipse((820, -180, 1390, 390), fill=(39, 150, 190, 35), outline=(92, 203, 220, 90), width=3)
+    draw.ellipse((900, -95, 1300, 305), outline=(115, 210, 220, 65), width=2)
+    draw.rounded_rectangle((820, 410, 1135, 565), radius=28, fill=(255, 255, 255, 15), outline=(255, 255, 255, 45), width=2)
+    draw.rounded_rectangle((66, 72, 345, 122), radius=22, fill=(255, 255, 255, 24), outline=(255, 255, 255, 55), width=1)
+
+    font_dir = Path(os.environ.get("WINDIR", r"C:\Windows")) / "Fonts"
+    font_candidates = ["msyh.ttc", "msyh.ttf", "simhei.ttf", "simsun.ttc"]
+    font_path = next((font_dir / name for name in font_candidates if (font_dir / name).exists()), None)
+    if font_path is None:
+        raise RuntimeError("未找到 Windows 中文字体（微软雅黑/黑体/宋体），无法生成公众号封面。")
+
+    def font(size):
+        return ImageFont.truetype(str(font_path), size=size)
+
+    draw.text((91, 83), "每日热搜榜", font=font(25), fill=(220, 242, 250, 255))
+    draw.text((75, 190), "每日热点", font=font(76), fill=(255, 255, 255, 255), stroke_width=1, stroke_fill=(255, 255, 255, 100))
+    draw.rounded_rectangle((80, 302, 250, 311), radius=4, fill=(62, 205, 214, 255))
+    draw.text((80, 345), "深度观察", font=font(42), fill=(117, 225, 226, 255))
+    draw.text((80, 415), "用热点，发现更大的世界", font=font(29), fill=(226, 239, 247, 255))
+
+    # Three compact topic labels.
+    labels = ["热点追踪", "深度分析", "理性思考"]
+    x = 80
+    for label in labels:
+        draw.rounded_rectangle((x, 535, x + 145, 580), radius=20, fill=(255, 255, 255, 22), outline=(157, 214, 225, 100), width=1)
+        draw.text((x + 19, 543), label, font=font(20), fill=(224, 243, 247, 255))
+        x += 164
+
+    # Abstract signal/orbit motif on the right.
+    cx, cy = 980, 265
+    for radius, alpha in [(118, 80), (82, 100), (46, 125)]:
+        draw.ellipse((cx-radius, cy-radius, cx+radius, cy+radius), outline=(107, 220, 225, alpha), width=3)
+    draw.ellipse((cx-12, cy-12, cx+12, cy+12), fill=(126, 232, 225, 230))
+    draw.line((cx-145, cy+145, cx+145, cy-145), fill=(120, 210, 225, 70), width=2)
+
+    output = io.BytesIO()
+    image.save(output, format="PNG", optimize=True)
+    return output.getvalue()
+
+
 def get_cover_media_id(token):
     """Use a configured ID when supplied; otherwise upload and cache the repo cover."""
     configured = os.getenv("WECHAT_THUMB_MEDIA_ID", "").strip()
@@ -109,10 +165,7 @@ def get_cover_media_id(token):
         except (OSError, ValueError):
             logging.warning("封面素材缓存文件不可用，将重新上传封面。")
 
-    svg_path = ROOT / "assets/wechat-cover.svg"
-    if not svg_path.exists():
-        raise FileNotFoundError("缺少通用封面文件 assets/wechat-cover.svg。")
-    png_bytes = cairosvg.svg2png(url=str(svg_path), output_width=1200, output_height=675)
+    png_bytes = render_cover_png()
     try:
         response = requests.post(
             API + "/material/add_material",
