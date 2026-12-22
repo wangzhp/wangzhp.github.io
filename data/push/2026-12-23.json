@@ -4,5 +4,13 @@
   "article_sent": true,
   "digest_sent_at": "2026-12-23T00:40:56.717819+08:00",
   "article_hash": "8aa8d2362606fc300d5ca20369b03f933445aed3583dbfd60a873638e39c8af2",
-  "article_sent_at": "2026-12-23T00:40:58.066942+08:00"
+  "article_sent_at": "2026-12-23T00:40:58.066942+08:00",
+  "wechat_drafts": {
+    "digest": {
+      "media_id": "haJ5C-UZAUUEQxGzU3qdoDdfpoPrihKCQI2aCftL9UYFdZb0a7uVu4ORgc-6Hm26",
+      "content_hash": "3942e0d980739b693e8a67d96344925ea868ea970d346208343560c765bc93fa",
+      "created_at": "2026-12-23T00:46:12.694552+08:00",
+      "status": "created"
+    }
+  }
 }
