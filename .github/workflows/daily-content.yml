@@ -59,26 +59,26 @@ jobs:
               [scriptblock]$Action,
               [int]$MaxAttempts = 3,
               [int]$DelaySeconds = 20,
-              [string]$TaskName = "Task"
+              [string]$TaskName = "Install requirements"
             )
             for ($attempt = 1; $attempt -le $MaxAttempts; $attempt++) {
-              Write-Host "$TaskNameTask $attempt/$MaxAttempts Task"
+              Write-Host "$TaskName - attempt $attempt/$MaxAttempts"
               & $Action
               $exitCode = $LASTEXITCODE
               if ($exitCode -eq 0) {
-                Write-Host "$TaskName Task"
+                Write-Host "$TaskName succeeded"
                 return
               }
               if ($attempt -lt $MaxAttempts) {
-                Write-Warning "$TaskName Task $exitCodeTask$DelaySeconds Task"
+                Write-Warning "$TaskName succeeded $exitCodeTask$DelaySeconds Task"
                 Start-Sleep -Seconds $DelaySeconds
               }
             }
-            throw "$TaskName Task $MaxAttempts Task$exitCode"
+            throw "$TaskName succeeded $MaxAttempts Task$exitCode"
           }
 
-          Invoke-WithRetry -TaskName "Task pip" -MaxAttempts 3 -DelaySeconds 15 -Action { & $env:PYTHON -m pip install --upgrade pip }
-          Invoke-WithRetry -TaskName "Task" -MaxAttempts 3 -DelaySeconds 20 -Action { & $env:PYTHON -m pip install -r scripts/requirements.txt }
+          Invoke-WithRetry -TaskName "Upgrade pip" -MaxAttempts 3 -DelaySeconds 15 -Action { & $env:PYTHON -m pip install --upgrade pip }
+          Invoke-WithRetry -TaskName "Install requirements" -MaxAttempts 3 -DelaySeconds 20 -Action { & $env:PYTHON -m pip install -r scripts/requirements.txt }
 
       - name: Generate daily digest and AI article
         env:
@@ -96,25 +96,25 @@ jobs:
               [scriptblock]$Action,
               [int]$MaxAttempts = 3,
               [int]$DelaySeconds = 20,
-              [string]$TaskName = "Task"
+              [string]$TaskName = "Install requirements"
             )
             for ($attempt = 1; $attempt -le $MaxAttempts; $attempt++) {
-              Write-Host "$TaskNameTask $attempt/$MaxAttempts Task"
+              Write-Host "$TaskName - attempt $attempt/$MaxAttempts"
               & $Action
               $exitCode = $LASTEXITCODE
               if ($exitCode -eq 0) {
-                Write-Host "$TaskName Task"
+                Write-Host "$TaskName succeeded"
                 return
               }
               if ($attempt -lt $MaxAttempts) {
-                Write-Warning "$TaskName Task $exitCodeTask$DelaySeconds Task"
+                Write-Warning "$TaskName succeeded $exitCodeTask$DelaySeconds Task"
                 Start-Sleep -Seconds $DelaySeconds
               }
             }
-            throw "$TaskName Task $MaxAttempts Task$exitCode"
+            throw "$TaskName succeeded $MaxAttempts Task$exitCode"
           }
 
-          Invoke-WithRetry -TaskName "Task AI Task" -MaxAttempts 2 -DelaySeconds 30 -Action { & $env:PYTHON scripts/generate_daily.py }
+          Invoke-WithRetry -TaskName "Generate daily content" -MaxAttempts 2 -DelaySeconds 30 -Action { & $env:PYTHON scripts/generate_daily.py }
 
       - name: Commit generated article before sending
         shell: powershell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File {0}
@@ -124,18 +124,18 @@ jobs:
           [Console]::InputEncoding = New-Object System.Text.UTF8Encoding($false)
           $ErrorActionPreference = "Stop"
           function Invoke-WithRetry {
-            param([scriptblock]$Action, [int]$MaxAttempts = 3, [int]$DelaySeconds = 15, [string]$TaskName = "Task")
+            param([scriptblock]$Action, [int]$MaxAttempts = 3, [int]$DelaySeconds = 15, [string]$TaskName = "Install requirements")
             for ($attempt = 1; $attempt -le $MaxAttempts; $attempt++) {
-              Write-Host "$TaskNameTask $attempt/$MaxAttempts Task"
+              Write-Host "$TaskName - attempt $attempt/$MaxAttempts"
               & $Action
               $exitCode = $LASTEXITCODE
-              if ($exitCode -eq 0) { Write-Host "$TaskName Task"; return }
+              if ($exitCode -eq 0) { Write-Host "$TaskName succeeded"; return }
               if ($attempt -lt $MaxAttempts) {
-                Write-Warning "$TaskName Task $exitCodeTask$DelaySeconds Task"
+                Write-Warning "$TaskName succeeded $exitCodeTask$DelaySeconds Task"
                 Start-Sleep -Seconds $DelaySeconds
               }
             }
-            throw "$TaskName Task $MaxAttempts Task$exitCode"
+            throw "$TaskName succeeded $MaxAttempts Task$exitCode"
           }
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -150,7 +150,7 @@ jobs:
             git commit -m "content: publish daily AI article"
             if ($LASTEXITCODE -ne 0) { throw "Git commit failed." }
 
-            Invoke-WithRetry -TaskName "Task GitHub" -MaxAttempts 3 -DelaySeconds 15 -Action { git push }
+            Invoke-WithRetry -TaskName "Push to GitHub" -MaxAttempts 3 -DelaySeconds 15 -Action { git push }
 
             Write-Host "Generated content committed and pushed."
           }
@@ -175,25 +175,25 @@ jobs:
               [scriptblock]$Action,
               [int]$MaxAttempts = 3,
               [int]$DelaySeconds = 20,
-              [string]$TaskName = "Task"
+              [string]$TaskName = "Install requirements"
             )
             for ($attempt = 1; $attempt -le $MaxAttempts; $attempt++) {
-              Write-Host "$TaskNameTask $attempt/$MaxAttempts Task"
+              Write-Host "$TaskName - attempt $attempt/$MaxAttempts"
               & $Action
               $exitCode = $LASTEXITCODE
               if ($exitCode -eq 0) {
-                Write-Host "$TaskName Task"
+                Write-Host "$TaskName succeeded"
                 return
               }
               if ($attempt -lt $MaxAttempts) {
-                Write-Warning "$TaskName Task $exitCodeTask$DelaySeconds Task"
+                Write-Warning "$TaskName succeeded $exitCodeTask$DelaySeconds Task"
                 Start-Sleep -Seconds $DelaySeconds
               }
             }
-            throw "$TaskName Task $MaxAttempts Task$exitCode"
+            throw "$TaskName succeeded $MaxAttempts Task$exitCode"
           }
 
-          Invoke-WithRetry -TaskName "Task ServerTask" -MaxAttempts 2 -DelaySeconds 20 -Action { & $env:PYTHON scripts/send_daily.py }
+          Invoke-WithRetry -TaskName "Send ServerChan notifications" -MaxAttempts 2 -DelaySeconds 20 -Action { & $env:PYTHON scripts/send_daily.py }
 
       - name: Sync daily digest and AI article to WeChat drafts
         env:
@@ -217,18 +217,18 @@ jobs:
           [Console]::InputEncoding = New-Object System.Text.UTF8Encoding($false)
           $ErrorActionPreference = "Stop"
           function Invoke-WithRetry {
-            param([scriptblock]$Action, [int]$MaxAttempts = 3, [int]$DelaySeconds = 15, [string]$TaskName = "Task")
+            param([scriptblock]$Action, [int]$MaxAttempts = 3, [int]$DelaySeconds = 15, [string]$TaskName = "Install requirements")
             for ($attempt = 1; $attempt -le $MaxAttempts; $attempt++) {
-              Write-Host "$TaskNameTask $attempt/$MaxAttempts Task"
+              Write-Host "$TaskName - attempt $attempt/$MaxAttempts"
               & $Action
               $exitCode = $LASTEXITCODE
-              if ($exitCode -eq 0) { Write-Host "$TaskName Task"; return }
+              if ($exitCode -eq 0) { Write-Host "$TaskName succeeded"; return }
               if ($attempt -lt $MaxAttempts) {
-                Write-Warning "$TaskName Task $exitCodeTask$DelaySeconds Task"
+                Write-Warning "$TaskName succeeded $exitCodeTask$DelaySeconds Task"
                 Start-Sleep -Seconds $DelaySeconds
               }
             }
-            throw "$TaskName Task $MaxAttempts Task$exitCode"
+            throw "$TaskName succeeded $MaxAttempts Task$exitCode"
           }
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -250,7 +250,7 @@ jobs:
             git commit -m "chore: record daily WeChat push status"
             if ($LASTEXITCODE -ne 0) { throw "Push status commit failed." }
 
-            Invoke-WithRetry -TaskName "Task GitHub" -MaxAttempts 3 -DelaySeconds 15 -Action { git push }
+            Invoke-WithRetry -TaskName "Push to GitHub" -MaxAttempts 3 -DelaySeconds 15 -Action { git push }
 
             Write-Host "WeChat push status committed and pushed."
           }
