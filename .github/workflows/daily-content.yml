@@ -18,6 +18,8 @@ jobs:
     # Use the Windows computer registered as a repository self-hosted runner.
     runs-on: [self-hosted, Windows, X64]
     timeout-minutes: 60
+    env:
+      PYTHON: 'G:\\Python311\\python.exe'
     steps:
       - name: Checkout
         id: checkout
@@ -26,17 +28,13 @@ jobs:
           clean: true
           persist-credentials: true
 
-      - name: Setup Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-
       - name: Check Windows runner environment
         shell: powershell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File {0}
         run: |
           $ErrorActionPreference = "Stop"
-          python --version
-          if ($LASTEXITCODE -ne 0) { throw "Python is not available." }
+          if (-not (Test-Path $env:PYTHON)) { throw "Python executable not found at $env:PYTHON. Check the runner's G: drive and Python installation." }
+          & $env:PYTHON --version
+          if ($LASTEXITCODE -ne 0) { throw "Local Python 3.11 is not available." }
           git --version
           if ($LASTEXITCODE -ne 0) { throw "Git is not available." }
           Write-Host "Runner outbound IPv4:"
@@ -47,9 +45,9 @@ jobs:
         shell: powershell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File {0}
         run: |
           $ErrorActionPreference = "Stop"
-          python -m pip install --upgrade pip
+          & $env:PYTHON -m pip install --upgrade pip
           if ($LASTEXITCODE -ne 0) { throw "pip upgrade failed." }
-          python -m pip install -r scripts/requirements.txt
+          & $env:PYTHON -m pip install -r scripts/requirements.txt
           if ($LASTEXITCODE -ne 0) { throw "Dependency installation failed." }
 
       - name: Generate daily digest and AI article
@@ -59,7 +57,7 @@ jobs:
           DASHSCOPE_MODEL: qwen4-max
         shell: powershell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File {0}
         run: |
-          python scripts/generate_daily.py
+          & $env:PYTHON scripts/generate_daily.py
           if ($LASTEXITCODE -ne 0) { throw "Daily content generation failed." }
 
       - name: Commit generated article before sending
@@ -96,7 +94,7 @@ jobs:
           SERVERCHAN_SENDKEY: ${{ secrets.SERVERCHAN_SENDKEY }}
         shell: powershell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File {0}
         run: |
-          python scripts/send_daily.py
+          & $env:PYTHON scripts/send_daily.py
           if ($LASTEXITCODE -ne 0) { throw "ServerChan notification failed." }
 
       - name: Sync daily digest and AI article to WeChat drafts
@@ -106,7 +104,7 @@ jobs:
           WECHAT_AUTHOR: 每日热搜榜
         shell: powershell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File {0}
         run: |
-          python scripts/wechat_draft.py
+          & $env:PYTHON scripts/wechat_draft.py
           if ($LASTEXITCODE -ne 0) { throw "WeChat draft synchronization failed." }
 
       - name: Save push status even if one message failed
