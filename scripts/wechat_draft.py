@@ -12,6 +12,7 @@ from datetime import datetime, timezone, timedelta
 from pathlib import Path
 
 import requests
+import cairosvg
 
 ROOT = Path(__file__).resolve().parent.parent
 DAILY = ROOT / "data/daily.json"
@@ -76,6 +77,53 @@ def api_post(path, token, payload):
         raise RuntimeError("微信公众号接口 " + path + " 失败：" +
                            str(data.get("errcode")) + " " + str(data.get("errmsg")))
     return data
+
+
+def get_cover_media_id(token):
+    """Use a configured ID when supplied; otherwise upload and cache the repo cover."""
+    configured = os.getenv("WECHAT_THUMB_MEDIA_ID", "").strip()
+    if configured:
+        logging.info("使用 GitHub Secret 中配置的公众号封面素材。")
+        return configured
+
+    state_file = ROOT / "data/wechat_media.json"
+    if state_file.exists():
+        try:
+            cached = json.loads(state_file.read_text(encoding="utf-8"))
+            media_id = str(cached.get("cover_media_id") or "").strip()
+            if media_id:
+                logging.info("复用仓库中已缓存的公众号封面素材。")
+                return media_id
+        except (OSError, ValueError):
+            logging.warning("封面素材缓存文件不可用，将重新上传封面。")
+
+    svg_path = ROOT / "assets/wechat-cover.svg"
+    if not svg_path.exists():
+        raise FileNotFoundError("缺少通用封面文件 assets/wechat-cover.svg。")
+    png_bytes = cairosvg.svg2png(url=str(svg_path), output_width=1200, output_height=675)
+    try:
+        response = requests.post(
+            API + "/material/add_material",
+            params={"access_token": token, "type": "image"},
+            files={"media": ("wechat-cover.png", png_bytes, "image/png")},
+            timeout=60
+        )
+        response.raise_for_status()
+        result = response.json()
+    except (requests.RequestException, ValueError) as exc:
+        raise RuntimeError("上传公众号永久封面素材失败：" + str(exc)) from exc
+    if result.get("errcode") or not result.get("media_id"):
+        raise RuntimeError("上传公众号永久封面素材失败：" +
+                           str(result.get("errcode", "")) + " " + str(result.get("errmsg", "响应中没有 media_id")))
+    media_id = result["media_id"]
+    state_file.parent.mkdir(parents=True, exist_ok=True)
+    state_file.write_text(json.dumps({
+        "cover_media_id": media_id,
+        "uploaded_at": datetime.now(CST).isoformat(),
+        "source": "assets/wechat-cover.svg"
+    }, ensure_ascii=False, indent=2), encoding="utf-8")
+    logging.info("通用封面已自动上传到公众号永久素材库，素材 ID 已写入 data/wechat_media.json。")
+    return media_id
 
 
 def inline_markup(value):
@@ -190,16 +238,15 @@ def sync_one(token, state, key, article):
 def main():
     appid = os.getenv("WECHAT_APPID", "").strip()
     secret = os.getenv("WECHAT_APPSECRET", "").strip()
-    cover_id = os.getenv("WECHAT_THUMB_MEDIA_ID", "").strip()
     author = os.getenv("WECHAT_AUTHOR", "每日热搜榜").strip()
     if not appid or not secret:
         raise RuntimeError("缺少 GitHub Secrets：WECHAT_APPID、WECHAT_APPSECRET。")
-    if not cover_id:
-        raise RuntimeError("缺少 GitHub Secret：WECHAT_THUMB_MEDIA_ID。请先在公众号素材库上传一张永久封面图并配置其 media_id。")
     if not DAILY.exists():
         raise FileNotFoundError("data/daily.json 不存在，请先运行 scripts/generate_daily.py。")
 
     daily = json.loads(DAILY.read_text(encoding="utf-8"))
+    token = get_access_token(appid, secret)
+    cover_id = get_cover_media_id(token)
     date = daily.get("date") or datetime.now(CST).strftime("%Y-%m-%d")
     state = load_state(date)
     digest_md = str(daily.get("digest_markdown") or "").strip()
@@ -222,7 +269,6 @@ def main():
         cover_id
     )
 
-    token = get_access_token(appid, secret)
     try:
         sync_one(token, state, "digest", digest_article)
     except RuntimeError as exc:
