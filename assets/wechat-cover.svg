@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="675" viewBox="0 0 1200 675">
+<defs>
+  <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#101d38"/><stop offset=".55" stop-color="#183b61"/><stop offset="1" stop-color="#071426"/></linearGradient>
+  <linearGradient id="accent" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#ff765d"/><stop offset="1" stop-color="#f2b45f"/></linearGradient>
+  <radialGradient id="glow"><stop stop-color="#3d85b9" stop-opacity=".42"/><stop offset="1" stop-color="#3d85b9" stop-opacity="0"/></radialGradient>
+  <pattern id="grid" width="44" height="44" patternUnits="userSpaceOnUse"><path d="M44 0H0V44" fill="none" stroke="#b9d8ef" stroke-opacity=".07"/></pattern>
+</defs>
+<rect width="1200" height="675" fill="url(#bg)"/><rect width="1200" height="675" fill="url(#grid)"/>
+<circle cx="1000" cy="280" r="370" fill="url(#glow)"/><circle cx="1000" cy="280" r="235" fill="none" stroke="#8dc4e8" stroke-opacity=".16"/><circle cx="1000" cy="280" r="175" fill="none" stroke="#8dc4e8" stroke-opacity=".13"/>
+<g opacity=".28" stroke="#9bc8e8" fill="none"><path d="M720 510L820 440 900 470 1000 345 1080 390 1180 260" stroke-width="3"/><path d="M720 550L820 520 900 535 1000 480 1080 495 1180 430" stroke-width="2"/></g>
+<g transform="translate(78 76)"><path d="M25 0C10 27 0 39 0 58a29 29 0 0 0 58 0C58 39 45 22 25 0Z" fill="url(#accent)"/><path d="M28 36c-9 12-13 18-13 25a14 14 0 0 0 28 0c0-8-6-17-15-25Z" fill="#fff" opacity=".9"/><text x="82" y="40" fill="#fff" font-size="34" font-weight="700" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif">每日热搜榜</text><text x="84" y="76" fill="#b9d6ec" font-size="17" letter-spacing="5" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif">热点 · 洞察 · 思考</text></g>
+<text x="78" y="300" fill="#fff" font-size="88" font-weight="800" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif">每日热点</text>
+<text x="78" y="405" fill="#fff" font-size="88" font-weight="800" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif">深度观察</text>
+<rect x="82" y="438" width="160" height="8" rx="4" fill="url(#accent)"/>
+<text x="82" y="500" fill="#c5d8e8" font-size="28" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif">用热点，发现更大的世界</text>
+<g transform="translate(82 555)" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="19" font-weight="600">
+<rect width="190" height="54" rx="27" fill="#fff" fill-opacity=".11" stroke="#c5e4fa" stroke-opacity=".35"/><text x="95" y="35" text-anchor="middle" fill="#fff">热点追踪</text>
+<rect x="207" width="190" height="54" rx="27" fill="#fff" fill-opacity=".11" stroke="#c5e4fa" stroke-opacity=".35"/><text x="302" y="35" text-anchor="middle" fill="#fff">深度分析</text>
+<rect x="414" width="190" height="54" rx="27" fill="#fff" fill-opacity=".11" stroke="#c5e4fa" stroke-opacity=".35"/><text x="509" y="35" text-anchor="middle" fill="#fff">理性思考</text>
+</g>
+<g transform="translate(790 155)">
+<rect x="0" y="0" width="300" height="330" rx="26" fill="#fff" fill-opacity=".07" stroke="#c6e6fa" stroke-opacity=".25"/>
+<text x="32" y="52" fill="#b8d8ed" font-size="17" letter-spacing="3" font-family="Arial,sans-serif">TODAY'S SIGNAL</text>
+<g fill="none" stroke="url(#accent)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path d="M34 250L82 210 128 226 178 145 225 166 268 90"/></g>
+<g fill="#ff9b70"><circle cx="34" cy="250" r="6"/><circle cx="82" cy="210" r="6"/><circle cx="128" cy="226" r="6"/><circle cx="178" cy="145" r="6"/><circle cx="225" cy="166" r="6"/><circle cx="268" cy="90" r="6"/></g>
+<path d="M34 270H268" stroke="#d5e9f8" stroke-opacity=".25"/><path d="M34 105H268M34 160H268M34 215H268" stroke="#d5e9f8" stroke-opacity=".12" stroke-dasharray="4 8"/>
+<text x="32" y="305" fill="#fff" font-size="18" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif">从信息中发现趋势</text></g>
+<text x="1115" y="625" text-anchor="end" fill="#8ba9c2" font-size="14" letter-spacing="2" font-family="Arial,sans-serif">DAILY HOT SEARCH</text>
+</svg>
