@@ -20,6 +20,8 @@ jobs:
     timeout-minutes: 60
     env:
       PYTHON: 'G:\Python311\python.exe'
+      PYTHONUTF8: '1'
+      PYTHONIOENCODING: 'utf-8'
     steps:
       - name: Checkout
         id: checkout
