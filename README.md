@@ -17,7 +17,7 @@
 
 | Secret 名称 | 用途 |
 |---|---|
-| DEEPSEEK_API_KEY | 调用 DeepSeek 生成文章 |
+| DASHSCOPE_API_KEY | 调用阿里云百炼 Qwen 模型生成文章 |
 | SERVERCHAN_SENDKEY | Server酱 Turbo 个人微信推送密钥 |
 
 ### Server酱 Turbo
@@ -27,11 +27,15 @@
 3. 确认微信推送通道已启用。
 4. 将密钥保存为 SERVERCHAN_SENDKEY。
 
-### DeepSeek
+### 阿里云百炼 Qwen4-Max
 
-1. 在 https://platform.deepseek.com/ 创建 API Key。
-2. 保存为 DEEPSEEK_API_KEY。
-3. 默认 API 地址为 https://api.deepseek.com，模型为 deepseek-flash。
+1. 在阿里云百炼控制台对应地域创建 API Key。
+2. 在 GitHub Secrets 中新增 `DASHSCOPE_API_KEY`，值为百炼 API Key。
+3. 默认模型为 `qwen4-max`，默认接口地址为 `https://dashscope.aliyuncs.com/compatible-mode/v1`（北京地域）。
+4. 如果 API Key 属于其他地域，请在 GitHub 仓库 Settings -> Secrets and variables -> Actions -> Variables 中新增 Repository variable：`DASHSCOPE_BASE_URL`，值填写该地域控制台提供的 OpenAI 兼容接口 Base URL。API Key 和 Base URL 必须属于同一地域。
+5. 在百炼控制台确认 qwen4-max 免费额度可用，并按需开启“免费额度用完即停”。
+
+不要把密钥写进代码、提交到仓库或发到公开 Issue。原来的 `DEEPSEEK_API_KEY` 不再被此工作流使用，可在确认迁移成功后自行删除。
 
 不要把密钥写进代码、提交到仓库或发到公开 Issue。
 
