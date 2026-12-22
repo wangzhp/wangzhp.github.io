@@ -276,6 +276,20 @@ def normalize_author(value):
     return result
 
 
+def normalize_description(value):
+    """Keep the WeChat digest within a conservative character and UTF-8 byte limit."""
+    original = str(value or "").strip()
+    result = ""
+    for char in original:
+        candidate = result + char
+        if len(candidate) > 120 or len(candidate.encode("utf-8")) > 120:
+            break
+        result = candidate
+    if result != original:
+        logging.warning("文章摘要超出微信接口长度限制，已自动截断（最多 120 个字符且 120 个 UTF-8 字节）。")
+    return result
+
+
 def normalize_title(value):
     """Keep WeChat draft titles within a conservative UTF-8 byte limit."""
     original = str(value or "").strip()
@@ -309,7 +323,7 @@ def make_article(title, author, digest, markdown, source_url, cover_id):
         "article_type": "news",
         "title": title,
         "author": author,
-        "digest": (digest or "")[:120],
+        "digest": normalize_description(decode_unicode_escapes(digest)),
         "content": content,
         "content_source_url": source_url or "",
         "thumb_media_id": cover_id,
@@ -321,7 +335,7 @@ def make_article(title, author, digest, markdown, source_url, cover_id):
 def sync_one(token, state, key, article):
     # Bump this when HTML/content normalization changes so existing drafts are refreshed in place.
     fingerprint = hashlib.sha256(json.dumps(
-        {"format_version": 2, "article": article},
+        {"format_version": 3, "article": article},
         ensure_ascii=False, sort_keys=True
     ).encode("utf-8")).hexdigest()
     draft_state = state.setdefault("wechat_drafts", {}).setdefault(key, {})
