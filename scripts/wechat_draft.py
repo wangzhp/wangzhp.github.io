@@ -249,7 +249,23 @@ def markdown_to_wechat(markdown_text):
     return "\n".join(output)
 
 
+def normalize_author(value):
+    """Keep the author within conservative WeChat limits (8 chars and 8 UTF-8 bytes)."""
+    result = ""
+    for char in str(value or "").strip():
+        candidate = result + char
+        if len(candidate) > 8 or len(candidate.encode("utf-8")) > 8:
+            break
+        result = candidate
+    if not result:
+        result = "每日"
+    if result != str(value or "").strip():
+        logging.warning("作者名称超出微信接口长度限制，已自动截断为：%s", result)
+    return result
+
+
 def make_article(title, author, digest, markdown, source_url, cover_id):
+    author = normalize_author(author)
     content = markdown_to_wechat(markdown)
     if source_url:
         content += '<p style="margin-top:28px;color:#888;font-size:13px;">网页阅读：<a href="' + html.escape(source_url, quote=True) + '">' + html.escape(source_url) + "</a></p>"
@@ -261,7 +277,7 @@ def make_article(title, author, digest, markdown, source_url, cover_id):
     return {
         "article_type": "news",
         "title": title[:32],
-        "author": author[:16],
+        "author": author,
         "digest": (digest or "")[:120],
         "content": content,
         "content_source_url": source_url or "",
