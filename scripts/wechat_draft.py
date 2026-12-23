@@ -270,16 +270,16 @@ def markdown_to_wechat(markdown_text):
     return "\n".join(output)
 
 
-def normalize_author(value):
-    """Keep the author within conservative WeChat limits (8 chars and 8 UTF-8 bytes)."""
+def normalize_author(value="热点君"):
+    """Use the fixed account author and stay within WeChat's author byte limit."""
     result = ""
     for char in str(value or "").strip():
         candidate = result + char
-        if len(candidate) > 8 or len(candidate.encode("utf-8")) > 8:
+        if len(candidate) > 8 or len(candidate.encode("utf-8")) > 16:
             break
         result = candidate
     if not result:
-        result = "每日"
+        result = "热点君"
     if result != str(value or "").strip():
         logging.warning("作者名称超出微信接口长度限制，已自动截断为：%s", result)
     return result
@@ -317,7 +317,7 @@ def normalize_title(value):
 
 def make_article(title, author, digest, markdown, source_url, cover_id):
     title = normalize_title(decode_unicode_escapes(title))
-    author = normalize_author(author)
+    author = normalize_author("热点君")
     digest = decode_unicode_escapes(digest)
     markdown = decode_unicode_escapes(markdown)
     content = decode_unicode_escapes(markdown_to_wechat(markdown))
@@ -331,7 +331,6 @@ def make_article(title, author, digest, markdown, source_url, cover_id):
         raise RuntimeError("公众号正文转换后为空或未检测到中文，已停止同步。")
     if source_url:
         content += '<p style="margin-top:28px;color:#888;font-size:13px;">网页阅读：<a href="' + html.escape(source_url, quote=True) + '">' + html.escape(source_url) + "</a></p>"
-    content += '<p style="margin-top:24px;color:#999;font-size:12px;">本文由 AI 辅助整理，发布前请人工核实信息来源与事实。</p>'
     if len(content) >= 20000:
         raise RuntimeError("转换后的公众号正文超过 20000 字符，请精简内容后再同步。")
     if len(content.encode("utf-8")) >= 1024 * 1024:
@@ -352,7 +351,7 @@ def make_article(title, author, digest, markdown, source_url, cover_id):
 def sync_one(token, state, key, article):
     # Bump this when HTML/content normalization changes so existing drafts are refreshed in place.
     fingerprint = hashlib.sha256(json.dumps(
-        {"format_version": 6, "article": article},
+        {"format_version": 7, "article": article},
         ensure_ascii=False, sort_keys=True
     ).encode("utf-8")).hexdigest()
     draft_state = state.setdefault("wechat_drafts", {}).setdefault(key, {})
@@ -413,7 +412,8 @@ def sync_one(token, state, key, article):
 def main():
     appid = os.getenv("WECHAT_APPID", "").strip()
     secret = os.getenv("WECHAT_APPSECRET", "").strip()
-    author = os.getenv("WECHAT_AUTHOR", "每日热搜榜").strip()
+    # Keep the author identical for both daily drafts; ignore workflow overrides.
+    author = "热点君"
     if not appid or not secret:
         raise RuntimeError("缺少 GitHub Secrets：WECHAT_APPID、WECHAT_APPSECRET。")
     if not DAILY.exists():
