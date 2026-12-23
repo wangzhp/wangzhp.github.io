@@ -93,8 +93,11 @@ def get_access_token(appid, secret):
 
 
 def api_post(path, token, payload):
+    # Serialize explicitly as UTF-8 with literal Chinese characters.
+    # This avoids any intermediary treating JSON \\uXXXX escapes as text.
+    body = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     data = request_json("POST", API + path, params={"access_token": token},
-                        json=payload, headers={"Content-Type": "application/json"})
+                        data=body, headers={"Content-Type": "application/json; charset=utf-8"})
     if data.get("errcode"):
         raise RuntimeError("微信公众号接口 " + path + " 失败：" +
                            str(data.get("errcode")) + " " + str(data.get("errmsg")))
@@ -318,8 +321,14 @@ def make_article(title, author, digest, markdown, source_url, cover_id):
     digest = decode_unicode_escapes(digest)
     markdown = decode_unicode_escapes(markdown)
     content = decode_unicode_escapes(markdown_to_wechat(markdown))
-    if re.search(r"\\+u[0-9a-fA-F]{4}", content):
-        raise RuntimeError("公众号正文仍包含未解码的 Unicode 转义序列，已停止同步，避免发布乱码。")
+    escaped_unicode = re.search(r"\\\\+u[0-9a-fA-F]{4}", content)
+    if escaped_unicode:
+        raise RuntimeError(
+            "公众号正文仍包含未解码的 Unicode 转义序列（示例：%s），"
+            "已停止同步，避免草稿出现乱码。" % escaped_unicode.group(0)[:24]
+        )
+    if not content or not re.search(r"[\\u4e00-\\u9fff]", content):
+        raise RuntimeError("公众号正文转换后为空或未检测到中文，已停止同步。")
     if source_url:
         content += '<p style="margin-top:28px;color:#888;font-size:13px;">网页阅读：<a href="' + html.escape(source_url, quote=True) + '">' + html.escape(source_url) + "</a></p>"
     content += '<p style="margin-top:24px;color:#999;font-size:12px;">本文由 AI 辅助整理，发布前请人工核实信息来源与事实。</p>'
@@ -343,7 +352,7 @@ def make_article(title, author, digest, markdown, source_url, cover_id):
 def sync_one(token, state, key, article):
     # Bump this when HTML/content normalization changes so existing drafts are refreshed in place.
     fingerprint = hashlib.sha256(json.dumps(
-        {"format_version": 5, "article": article},
+        {"format_version": 6, "article": article},
         ensure_ascii=False, sort_keys=True
     ).encode("utf-8")).hexdigest()
     draft_state = state.setdefault("wechat_drafts", {}).setdefault(key, {})
