@@ -199,7 +199,7 @@ jobs:
         env:
           WECHAT_APPID: ${{ secrets.WECHAT_APPID }}
           WECHAT_APPSECRET: ${{ secrets.WECHAT_APPSECRET }}
-          WECHAT_AUTHOR: 每日热搜榜
+          WECHAT_AUTHOR: 热点君
         shell: powershell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File {0}
         run: |
           $OutputEncoding = New-Object System.Text.UTF8Encoding($false)
