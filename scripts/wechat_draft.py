@@ -366,7 +366,26 @@ def sync_one(token, state, key, article):
             logging.info("%s 已更新原有公众号草稿。media_id=%s", key, old_media_id)
             return
         except RuntimeError as exc:
-            raise RuntimeError("%s 更新已有公众号草稿失败。为避免重复创建草稿，已停止本次同步；请检查公众号后台草稿状态及 media_id。原始错误：%s" % (key, exc)) from exc
+            error_text = str(exc)
+            # The user may delete a draft manually in the WeChat backend.
+            # WeChat then returns 40007 for the stale media_id. Clear the stale
+            # local reference and create a replacement instead of failing forever.
+            if "40007" in error_text and "invalid media_id" in error_text.lower():
+                logging.warning(
+                    "%s 原公众号草稿已不存在或 media_id 已失效（40007），"
+                    "将清除本地旧记录并重新创建草稿。media_id=%s",
+                    key, old_media_id
+                )
+                draft_state.pop("media_id", None)
+                draft_state.pop("content_hash", None)
+                draft_state.pop("updated_at", None)
+                draft_state["status"] = "stale_media_id"
+                save_state(state)
+            else:
+                raise RuntimeError(
+                    "%s 更新已有公众号草稿失败。为避免重复创建草稿，已停止本次同步；"
+                    "请检查公众号后台草稿状态及 media_id。原始错误：%s" % (key, exc)
+                ) from exc
 
     result = api_post("/draft/add", token, {"articles": [article]})
     media_id = result.get("media_id")
