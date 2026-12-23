@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-import json, logging, os, re
+import json, logging, os, re, difflib
 from datetime import datetime, timezone, timedelta
 from html import escape
 from pathlib import Path
@@ -48,6 +48,7 @@ def main():
             seen_exact.add(norm)
             candidates.append({
                 "id":f"{key}_{len(candidates)+1}",
+                "source_key":key,
                 "source":str(source.get("name") or key),
                 "rank":item.get("rank",""),
                 "heat":item.get("heat",0),
@@ -103,34 +104,102 @@ def main():
 
     candidate_by_id={item["id"]:item for item in candidates}
     curated=[]
-    seen_events=set()
+    used_candidate_ids=set()
+    seen_events=[]
+
+    def clean_title(value):
+        return re.sub(r"\s+"," ",str(value or "")).strip()
+
+    def similar_title(left,right):
+        a=re.sub(r"[\W_]+","",left).lower()
+        b=re.sub(r"[\W_]+","",right).lower()
+        if not a or not b:
+            return False
+        if a in b or b in a:
+            return min(len(a),len(b))>=5
+        if difflib.SequenceMatcher(None,a,b).ratio()>=0.56:
+            return True
+        pairs_a={a[i:i+2] for i in range(len(a)-1)}
+        pairs_b={b[i:i+2] for i in range(len(b)-1)}
+        overlap=len(pairs_a & pairs_b)/max(1,min(len(pairs_a),len(pairs_b)))
+        return overlap>=0.38
+
+    def add_curated(title,description,matched):
+        title=clean_title(title)[:100]
+        description=clean_title(description)[:180]
+        if not title or not matched:
+            return False
+        if any(similar_title(title,old["title"]) for old in seen_events):
+            return False
+        urls=[x["url"] for x in matched if x.get("url","").startswith(("http://","https://"))]
+        source_names=list(dict.fromkeys(x["source"] for x in matched))
+        curated.append({
+            "title":title,
+            "description":description or f"该话题围绕“{title}”展开，具体背景、后续进展及实际影响仍需结合权威信息进一步核实。",
+            "url":urls[0] if urls else "",
+            "sources":source_names
+        })
+        seen_events.append({"title":title})
+        used_candidate_ids.update(x["id"] for x in matched)
+        return True
+
+    # 优先采用模型筛选结果。source_ids 不可靠时，再按标题与候选标题进行相似度匹配。
     for item in digest_items:
         if not isinstance(item,dict):
             continue
-        title=re.sub(r"\\s+"," ",str(item.get("title") or "")).strip()
-        description=re.sub(r"\\s+"," ",str(item.get("description") or "")).strip()
+        title=clean_title(item.get("title"))
+        description=clean_title(item.get("description"))
         ids=item.get("source_ids") or []
         if isinstance(ids,str):
             ids=[ids]
         matched=[candidate_by_id[x] for x in ids if isinstance(x,str) and x in candidate_by_id]
-        if not title or not description or not matched:
-            continue
-        event_key=re.sub(r"[\\W_]+","",title).lower()
-        if event_key in seen_events:
-            continue
-        seen_events.add(event_key)
-        urls=[x["url"] for x in matched if x.get("url","").startswith(("http://","https://"))]
-        source_names=list(dict.fromkeys(x["source"] for x in matched))
-        curated.append({
-            "title":title[:100],
-            "description":description[:180],
-            "url":urls[0] if urls else "",
-            "sources":source_names
-        })
+        if not matched and title:
+            ranked=sorted(
+                candidates,
+                key=lambda x:difflib.SequenceMatcher(
+                    None,
+                    re.sub(r"[\W_]+","",title).lower(),
+                    re.sub(r"[\W_]+","",x["title"]).lower()
+                ).ratio(),
+                reverse=True
+            )
+            if ranked:
+                best=ranked[0]
+                ratio=difflib.SequenceMatcher(
+                    None,
+                    re.sub(r"[\W_]+","",title).lower(),
+                    re.sub(r"[\W_]+","",best["title"]).lower()
+                ).ratio()
+                if ratio>=0.30:
+                    matched=[best]
+        if matched:
+            add_curated(title,description,matched)
+
+    # 模型可能少返回条目或 source_ids 格式不一致。用原始候选按各平台排名补足，
+    # 绝不因模型输出少量/错误 ID 让整份日报失败。
+    fallback_candidates=sorted(
+        candidates,
+        key=lambda x:(
+            -1.0/max(1,int(x.get("rank") or 25)),
+            -float(x.get("heat") or 0)
+        )
+    )
+    for candidate in fallback_candidates:
         if len(curated)>=15:
             break
+        if candidate["id"] in used_candidate_ids:
+            continue
+        title=clean_title(candidate["title"])
+        if re.search(r"(如何看待|怎么看|怎么评价|为什么|是否应该|值不值得|有哪些|怎么办)[？?]?$",title):
+            continue
+        # 避免把同一事件在不同平台的重复标题再次加入。
+        if any(similar_title(title,old["title"]) for old in seen_events):
+            continue
+        description=f"围绕“{title}”的相关讨论持续受到关注，事件的具体背景、后续进展及实际影响仍需结合权威信息进一步核实。"
+        add_curated(title,description,[candidate])
+
     if len(curated)<10:
-        raise RuntimeError(f"AI 筛选后仅得到 {len(curated)} 条有效且去重的热点新闻，至少需要 10 条；本次不保存不完整日报。")
+        raise RuntimeError(f"跨平台去重后仅有 {len(curated)} 条有效热点候选，至少需要 10 条；请检查采集数据是否完整。")
 
     digest=[f"# 每日热点日报｜{date}","",
             f"> 更新时间：{data.get('update_time','未知')}（北京时间）",
