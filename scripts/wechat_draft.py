@@ -343,7 +343,7 @@ def make_article(title, author, digest, markdown, source_url, cover_id):
 def sync_one(token, state, key, article):
     # Bump this when HTML/content normalization changes so existing drafts are refreshed in place.
     fingerprint = hashlib.sha256(json.dumps(
-        {"format_version": 4, "article": article},
+        {"format_version": 5, "article": article},
         ensure_ascii=False, sort_keys=True
     ).encode("utf-8")).hexdigest()
     draft_state = state.setdefault("wechat_drafts", {}).setdefault(key, {})
