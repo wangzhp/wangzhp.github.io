@@ -7,20 +7,18 @@
   "article_sent_at": "2026-12-23T00:40:58.066942+08:00",
   "wechat_drafts": {
     "digest": {
-      "media_id": "haJ5C-UZAUUEQxGzU3qdoDdfpoPrihKCQI2aCftL9UYFdZb0a7uVu4ORgc-6Hm26",
-      "content_hash": "fcab6a4ead7510eba66ac9cd9471c320695bc83087b677d1df97edfd0ac4fe59",
-      "created_at": "2026-12-23T00:46:12.694552+08:00",
-      "status": "updated",
-      "updated_at": "2026-12-23T01:00:10.676712+08:00"
+      "created_at": "2026-12-23T14:24:22.231919+08:00",
+      "status": "created",
+      "media_id": "haJ5C-UZAUUEQxGzU3qdoE5PfVBFby3Xz3YDHnDt3SgsYcJgHCQug_hTCEmtr4Fv",
+      "content_hash": "6faf3b74b1ef9ff69ef4c95f405cec3ea5cfb796b92507a1b15f403ee8005377"
     },
     "article": {
-      "media_id": "haJ5C-UZAUUEQxGzU3qdoIrmik9WnYjRa2lxWmuIlsWmo7FpCjxPv_jOzsBEgjgT",
-      "content_hash": "25a126cbcd761194c782dfac25b86d69f6842abeb3aa75a3fa0f425762fde71a",
-      "created_at": "2026-12-23T00:53:06.010924+08:00",
-      "status": "updated",
-      "updated_at": "2026-12-23T01:00:12.351373+08:00"
+      "created_at": "2026-12-23T14:24:26.945069+08:00",
+      "status": "created",
+      "media_id": "haJ5C-UZAUUEQxGzU3qdoKSLpL1nq4RGrAqebb7UHcHvTI7v5xHz-yd2ZN76-rQP",
+      "content_hash": "65f70a5c6ca57ee02ea6aea08b0d0e7ab0226686c092e6d0febd2c8239e91986"
     }
   },
-  "wechat_draft_sync_at": "2026-12-23T12:21:42.727159+08:00",
+  "wechat_draft_sync_at": "2026-12-23T14:24:26.947080+08:00",
   "wechat_draft_sync_status": "success"
 }
