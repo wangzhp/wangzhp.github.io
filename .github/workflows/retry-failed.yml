@@ -49,7 +49,6 @@ jobs:
             // 状态保存步骤失败则允许重跑：草稿同步具备 media_id 更新和内容指纹幂等保护。
             const unsafeSteps = [
               "Sync daily digest and AI article to WeChat drafts",
-              "Save push status even if one message failed"
             ];
             const unsafeFailure = failedSteps.find(item => unsafeSteps.includes(item.step));
 
