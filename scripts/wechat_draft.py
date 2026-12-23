@@ -321,13 +321,13 @@ def make_article(title, author, digest, markdown, source_url, cover_id):
     digest = decode_unicode_escapes(digest)
     markdown = decode_unicode_escapes(markdown)
     content = decode_unicode_escapes(markdown_to_wechat(markdown))
-    escaped_unicode = re.search(r"\\\\+u[0-9a-fA-F]{4}", content)
+    escaped_unicode = re.search(r"\\+u[0-9a-fA-F]{4}", content)
     if escaped_unicode:
         raise RuntimeError(
             "公众号正文仍包含未解码的 Unicode 转义序列（示例：%s），"
             "已停止同步，避免草稿出现乱码。" % escaped_unicode.group(0)[:24]
         )
-    if not content or not re.search(r"[\\u4e00-\\u9fff]", content):
+    if not content or not any("\u4e00" <= char <= "\u9fff" for char in content):
         raise RuntimeError("公众号正文转换后为空或未检测到中文，已停止同步。")
     if source_url:
         content += '<p style="margin-top:28px;color:#888;font-size:13px;">网页阅读：<a href="' + html.escape(source_url, quote=True) + '">' + html.escape(source_url) + "</a></p>"
