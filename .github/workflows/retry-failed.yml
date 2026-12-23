@@ -45,7 +45,8 @@ jobs:
             core.info("失败步骤：" + JSON.stringify(failedSteps));
 
             // 微信 draft/add 可能出现“微信已创建成功，但客户端超时”的不确定结果。
-            // 若重跑整个 job，可能重复创建草稿，因此这两步失败时转人工核查。
+            // 微信草稿同步步骤失败时不自动重跑，避免 add 请求结果不确定导致重复草稿。
+            // 状态保存步骤失败则允许重跑：草稿同步具备 media_id 更新和内容指纹幂等保护。
             const unsafeSteps = [
               "Sync daily digest and AI article to WeChat drafts",
               "Save push status even if one message failed"
