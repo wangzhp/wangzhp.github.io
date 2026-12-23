@@ -71,7 +71,7 @@ jobs:
               }
               if ($attempt -lt $MaxAttempts) {
                 Write-Warning "$TaskName failed with exit code $exitCode; retrying in $DelaySeconds seconds"
-                Start-Sleep -Seconds $DelaySeconds
+                Start-Sleep -Seconds ([int]($DelaySeconds * [Math]::Pow(2, $attempt - 1)))
               }
             }
             throw "$TaskName failed after $MaxAttempts attempts; exit code $exitCode"
@@ -108,7 +108,7 @@ jobs:
               }
               if ($attempt -lt $MaxAttempts) {
                 Write-Warning "$TaskName failed with exit code $exitCode; retrying in $DelaySeconds seconds"
-                Start-Sleep -Seconds $DelaySeconds
+                Start-Sleep -Seconds ([int]($DelaySeconds * [Math]::Pow(2, $attempt - 1)))
               }
             }
             throw "$TaskName failed after $MaxAttempts attempts; exit code $exitCode"
@@ -124,7 +124,7 @@ jobs:
           [Console]::InputEncoding = New-Object System.Text.UTF8Encoding($false)
           $ErrorActionPreference = "Stop"
           function Invoke-WithRetry {
-            param([scriptblock]$Action, [int]$MaxAttempts = 3, [int]$DelaySeconds = 15, [string]$TaskName = "Install requirements")
+            param([scriptblock]$Action, [int]$MaxAttempts = 5, [int]$DelaySeconds = 20, [string]$TaskName = "Git push")
             for ($attempt = 1; $attempt -le $MaxAttempts; $attempt++) {
               Write-Host "$TaskName - attempt $attempt/$MaxAttempts"
               & $Action
@@ -132,7 +132,7 @@ jobs:
               if ($exitCode -eq 0) { Write-Host "$TaskName succeeded"; return }
               if ($attempt -lt $MaxAttempts) {
                 Write-Warning "$TaskName failed with exit code $exitCode; retrying in $DelaySeconds seconds"
-                Start-Sleep -Seconds $DelaySeconds
+                Start-Sleep -Seconds ([int]($DelaySeconds * [Math]::Pow(2, $attempt - 1)))
               }
             }
             throw "$TaskName failed after $MaxAttempts attempts; exit code $exitCode"
@@ -150,7 +150,7 @@ jobs:
             git commit -m "content: publish daily AI article"
             if ($LASTEXITCODE -ne 0) { throw "Git commit failed." }
 
-            Invoke-WithRetry -TaskName "Push to GitHub" -MaxAttempts 3 -DelaySeconds 15 -Action { git push }
+            Invoke-WithRetry -TaskName "Push to GitHub" -MaxAttempts 5 -DelaySeconds 20 -Action { git -c http.version=HTTP/1.1 -c http.lowSpeedLimit=0 push }
 
             Write-Host "Generated content committed and pushed."
           }
@@ -187,7 +187,7 @@ jobs:
               }
               if ($attempt -lt $MaxAttempts) {
                 Write-Warning "$TaskName failed with exit code $exitCode; retrying in $DelaySeconds seconds"
-                Start-Sleep -Seconds $DelaySeconds
+                Start-Sleep -Seconds ([int]($DelaySeconds * [Math]::Pow(2, $attempt - 1)))
               }
             }
             throw "$TaskName failed after $MaxAttempts attempts; exit code $exitCode"
@@ -217,7 +217,7 @@ jobs:
           [Console]::InputEncoding = New-Object System.Text.UTF8Encoding($false)
           $ErrorActionPreference = "Stop"
           function Invoke-WithRetry {
-            param([scriptblock]$Action, [int]$MaxAttempts = 3, [int]$DelaySeconds = 15, [string]$TaskName = "Install requirements")
+            param([scriptblock]$Action, [int]$MaxAttempts = 5, [int]$DelaySeconds = 20, [string]$TaskName = "Git push")
             for ($attempt = 1; $attempt -le $MaxAttempts; $attempt++) {
               Write-Host "$TaskName - attempt $attempt/$MaxAttempts"
               & $Action
@@ -225,7 +225,7 @@ jobs:
               if ($exitCode -eq 0) { Write-Host "$TaskName succeeded"; return }
               if ($attempt -lt $MaxAttempts) {
                 Write-Warning "$TaskName failed with exit code $exitCode; retrying in $DelaySeconds seconds"
-                Start-Sleep -Seconds $DelaySeconds
+                Start-Sleep -Seconds ([int]($DelaySeconds * [Math]::Pow(2, $attempt - 1)))
               }
             }
             throw "$TaskName failed after $MaxAttempts attempts; exit code $exitCode"
@@ -250,7 +250,7 @@ jobs:
             git commit -m "chore: record daily WeChat push status"
             if ($LASTEXITCODE -ne 0) { throw "Push status commit failed." }
 
-            Invoke-WithRetry -TaskName "Push to GitHub" -MaxAttempts 3 -DelaySeconds 15 -Action { git push }
+            Invoke-WithRetry -TaskName "Push to GitHub" -MaxAttempts 5 -DelaySeconds 20 -Action { git -c http.version=HTTP/1.1 -c http.lowSpeedLimit=0 push }
 
             Write-Host "WeChat push status committed and pushed."
           }
