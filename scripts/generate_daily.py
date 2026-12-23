@@ -25,34 +25,124 @@ def main():
         except (OSError,ValueError,TypeError):
             logging.warning("今日文章数据不完整，将重新生成")
     data=json.loads(HOT.read_text(encoding="utf-8"))
-    topics=[]; seen=set()
-    for key,source in data.get("sources",{}).items():
-        if not isinstance(source,dict): continue
-        for item in source.get("items",[])[:12]:
-            title=str(item.get("title") or "").strip()
-            norm=re.sub(r"\s+","",title).lower()
-            if not title or norm in seen: continue
-            seen.add(norm)
-            topics.append({"source":source.get("name") or key,"rank":item.get("rank",""),"title":title,"heat":item.get("heat",0),"url":str(item.get("url") or "")})
-    if len(topics)<3: raise RuntimeError("有效热点不足 3 条，停止生成")
-    digest=[f"# 每日热点日报｜{date}","",f"> 数据更新时间：{data.get('update_time','未知')}（北京时间）",""]
-    for key,source in data.get("sources",{}).items():
-        state=(data.get("status") or {}).get(key,{}).get("status","unknown")
-        suffix="（沿用上次数据）" if state=="stale" else ("（暂不可用）" if state=="failed" else "")
-        digest.append("## "+str(source.get("name") or key)+suffix)
-        items=source.get("items",[])[:8]
-        if not items: digest.append("- 暂无有效数据")
-        for item in items:
-            title=str(item.get("title") or "").strip(); url=str(item.get("url") or "").strip()
-            heat=item.get("heat",0); hs=("｜热度："+str(heat)) if heat not in (None,"",0,"0") else ""
-            digest.append("- ["+title+"]("+url+")"+hs if url.startswith(("http://","https://")) else "- "+title+hs)
-        digest.append("")
-    digest.extend(["---","来源为各平台公开热榜，排名和热度以采集时页面为准。"])
+    # 汇总各平台新闻候选；知乎热榜以问答问题为主，按需求完全排除。
+    candidates=[]
+    seen_exact=set()
+    source_order=("weibo","baidu","douyin","toutiao")
+    for key in source_order:
+        source=(data.get("sources") or {}).get(key,{})
+        if not isinstance(source,dict):
+            continue
+        for item in source.get("items",[])[:25]:
+            if not isinstance(item,dict):
+                continue
+            title=re.sub(r"\\s+"," ",str(item.get("title") or "")).strip()
+            if not title:
+                continue
+            norm=re.sub(r"[\\W_]+","",title).lower()
+            if len(norm)<4 or norm in seen_exact:
+                continue
+            seen_exact.add(norm)
+            candidates.append({
+                "id":f"{key}_{len(candidates)+1}",
+                "source":str(source.get("name") or key),
+                "rank":item.get("rank",""),
+                "heat":item.get("heat",0),
+                "title":title[:160],
+                "url":str(item.get("url") or "").strip()
+            })
+    if len(candidates)<10:
+        raise RuntimeError(f"可用于日报的跨平台新闻候选仅 {len(candidates)} 条（不含知乎），不足以筛选约 15 条。")
     api_key=os.getenv("DASHSCOPE_API_KEY","").strip()
     if not api_key: raise RuntimeError("缺少 GitHub Secret：DASHSCOPE_API_KEY（阿里云百炼 API Key）")
     # 默认使用百炼北京地域兼容接口；如 API Key 属于其他地域，请设置 DASHSCOPE_BASE_URL 为该地域控制台提供的地址。
     base=(os.getenv("DASHSCOPE_BASE_URL","").strip() or "https://dashscope.aliyuncs.com/compatible-mode/v1").rstrip("/")
     model=os.getenv("DASHSCOPE_MODEL","qwen4-max")
+
+    # 由模型跨平台合并同一事件、筛选最值得关注的约 15 条新闻，并为每条撰写简短描述。
+    digest_candidates=json.dumps(candidates[:90],ensure_ascii=False)
+    digest_prompt=f"""
+你是中文新闻编辑。请从不同平台采集的候选新闻中，编辑一份面向普通读者的每日热点日报。
+必须跨平台综合筛选，不得按应用/平台分组罗列。知乎数据已由程序排除，不得补入知乎问题。
+
+编辑规则：
+1. 最终输出 15 条左右，目标 15 条；如果候选中确实不足 15 条有新闻价值的独立事件，可以输出 12—14 条，不得编造凑数。
+2. 对同一新闻事件、同一人物事件、同一政策/产品发布的不同标题进行语义去重。跨平台重复只保留一条，source_ids 可包含多个候选 id。
+3. 按综合新闻价值排序：公共影响、时效性、社会关注度、跨平台出现情况优先；兼顾社会民生、国内外时事、财经科技、文娱体育等，但不要为类别配额牺牲新闻价值。
+4. 排除纯粹的知乎式提问、主观求看法、无事实内容的灌水话题、营销软文、纯粉圈应援和明显重复/低价值标题。其他平台如果只是提问句且没有明确新闻事件，也排除。
+5. 每条输出一个准确、清晰的新闻标题，以及 45—90 个汉字的简要描述，说明事件核心和关注点。描述必须严格依据候选标题，不得补充未提供的时间、地点、人物身份、数字、进展、原因或结论；信息不足时使用审慎表述。
+6. 不要提及平台名称、热搜、榜单、排名或采集过程；不要添加点评、评论或预测。
+7. 只返回 JSON 对象：{{"items":[{{"title":"新闻标题","description":"简要描述","source_ids":["候选id"]}}]}}。source_ids 必须来自输入候选，且每条至少一个。
+
+日期：{date}
+候选新闻：
+{digest_candidates}
+"""
+    digest_resp=requests.post(base+"/chat/completions",
+      headers={"Authorization":"Bearer "+api_key,"Content-Type":"application/json"},
+      json={"model":model,"messages":[
+        {"role":"system","content":"你是严谨的中文新闻编辑，擅长跨来源事件聚类、去重和新闻价值排序。"},
+        {"role":"user","content":digest_prompt}
+      ],"temperature":0.25,"max_tokens":5000,"enable_thinking":False,
+      "response_format":{"type":"json_object"},"stream":False},timeout=150)
+    if not digest_resp.ok:
+        detail=digest_resp.text[:1000].replace(api_key,"[已隐藏]")
+        raise RuntimeError(f"每日热点筛选请求失败（HTTP {digest_resp.status_code}）：{detail}")
+    try:
+        digest_obj=digest_resp.json()["choices"][0]["message"]["content"]
+        if isinstance(digest_obj,str):
+            digest_obj=json.loads(re.sub(r"^\\x60{3}(?:json)?\\s*|\\s*\\x60{3}$","",digest_obj.strip(),flags=re.I))
+        if isinstance(digest_obj,list):
+            digest_obj=next((x for x in digest_obj if isinstance(x,dict) and "items" in x),{})
+        digest_items=digest_obj.get("items",[]) if isinstance(digest_obj,dict) else []
+    except (ValueError,KeyError,IndexError,TypeError) as exc:
+        raise RuntimeError("每日热点筛选结果不是有效 JSON，本次不生成日报。") from exc
+
+    candidate_by_id={item["id"]:item for item in candidates}
+    curated=[]
+    seen_events=set()
+    for item in digest_items:
+        if not isinstance(item,dict):
+            continue
+        title=re.sub(r"\\s+"," ",str(item.get("title") or "")).strip()
+        description=re.sub(r"\\s+"," ",str(item.get("description") or "")).strip()
+        ids=item.get("source_ids") or []
+        if isinstance(ids,str):
+            ids=[ids]
+        matched=[candidate_by_id[x] for x in ids if isinstance(x,str) and x in candidate_by_id]
+        if not title or not description or not matched:
+            continue
+        event_key=re.sub(r"[\\W_]+","",title).lower()
+        if event_key in seen_events:
+            continue
+        seen_events.add(event_key)
+        urls=[x["url"] for x in matched if x.get("url","").startswith(("http://","https://"))]
+        source_names=list(dict.fromkeys(x["source"] for x in matched))
+        curated.append({
+            "title":title[:100],
+            "description":description[:180],
+            "url":urls[0] if urls else "",
+            "sources":source_names
+        })
+        if len(curated)>=15:
+            break
+    if len(curated)<10:
+        raise RuntimeError(f"AI 筛选后仅得到 {len(curated)} 条有效且去重的热点新闻，至少需要 10 条；本次不保存不完整日报。")
+
+    digest=[f"# 每日热点日报｜{date}","",
+            f"> 更新时间：{data.get('update_time','未知')}（北京时间）",
+            f"> 今日精选 {len(curated)} 条，已跨平台合并重复事件",""]
+    for index,item in enumerate(curated,1):
+        title=item["title"]
+        url=item["url"]
+        title_md=f"[{title}]({url})" if url else title
+        digest.extend([f"## {index}. {title_md}",item["description"],""])
+    digest.extend(["---","以上内容根据公开新闻线索整理，具体事实以权威信息和事件后续进展为准。"])
+    # 文章创作只使用筛选后的独立新闻，不再把平台原始热榜/知乎问题直接交给模型。
+    topics=[
+        {"title":item["title"],"description":item["description"],"url":item["url"]}
+        for item in curated
+    ]
     prompt=(f"""
 你是一位长期写作的中文微信公众号作者，熟悉普通人的生活处境，擅长从公共事件和社会话题中找到值得讨论的切口。请先阅读素材，在内部完成选题判断，再只围绕最值得写、彼此有联系的一个核心主题（必要时带出 1—2 个相关话题），写成一篇有真实阅读感、能引发读者讨论或共鸣的原创公众号文章。
 
@@ -218,7 +308,7 @@ def main():
     page='<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+escape(title)+'</title><style>body{max-width:820px;margin:36px auto;padding:0 18px;font:17px/1.9 system-ui,"Microsoft YaHei",sans-serif;color:#252a32;background:#f7f8fa}main{background:#fff;padding:28px;border-radius:14px}blockquote{color:#687080;border-left:4px solid #ff7548;padding-left:14px}</style></head><body><main><p><a href="/">← 返回每日热搜榜</a></p><h1>'+escape(title)+'</h1><blockquote>'+escape(summary)+'</blockquote>'+render(body)+'<hr><p>本文由 AI 辅助生成，依据公开热榜进行观察；发布前请人工核实事实。</p></main></body></html>'
     html_path.write_text(page,encoding="utf-8")
     DAILY.parent.mkdir(parents=True,exist_ok=True)
-    DAILY.write_text(json.dumps({"date":date,"generated_at":datetime.now(CST).isoformat(),"hot_update_time":data.get("update_time"),"digest_markdown":"\n".join(digest),"article":{"title":title,"summary":summary,"markdown":body,"markdown_path":"articles/"+date+".md","html_path":"articles/"+date+".html","url":url},"topic_count":len(topics)},ensure_ascii=False,indent=2),encoding="utf-8")
+    DAILY.write_text(json.dumps({"date":date,"generated_at":datetime.now(CST).isoformat(),"hot_update_time":data.get("update_time"),"digest_markdown":"\n".join(digest),"article":{"title":title,"summary":summary,"markdown":body,"markdown_path":"articles/"+date+".md","html_path":"articles/"+date+".html","url":url},"topic_count":len(curated),"digest_count":len(curated),"digest_items":curated},ensure_ascii=False,indent=2),encoding="utf-8")
     # 更新每日内容归档：保留历史日期，按日期去重并倒序排列
     archive_path=ROOT/"data/archive.json"
     try:
