@@ -63,10 +63,13 @@ jobs:
               `第 ${run.run_attempt} 次执行失败，准备自动补跑失败任务（最多 ${maxAttempts} 次总尝试）。`
             );
 
-            await github.rest.actions.reRunFailedJobsForWorkflowRun({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              run_id: run.id
-            });
+            await github.request(
+              "POST /repos/{owner}/{repo}/actions/runs/{run_id}/rerun-failed-jobs",
+              {
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                run_id: run.id
+              }
+            );
 
             core.notice("已向 GitHub 提交失败任务重跑请求。");
