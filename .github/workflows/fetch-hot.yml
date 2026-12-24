@@ -1,11 +1,9 @@
-
 name: Fetch Hot Search
 
 on:
   schedule:
-    # 每30分钟执行一次，使用UTC时间
-    - cron: '*/30 * * * *'
-
+    # 每小时第 7、37 分钟执行，避开整点拥堵（UTC）
+    - cron: '7,37 * * * *'
   workflow_dispatch:
 
 permissions:
@@ -18,35 +16,30 @@ concurrency:
 jobs:
   fetch:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
 
     steps:
-      # 1. 拉取代码
       - name: Checkout
         uses: actions/checkout@v4
 
-      # 2. 配置Python
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
 
-      # 3. 安装依赖
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
           pip install -r scripts/requirements.txt
 
-      # 4. 执行热搜抓取
       - name: Fetch Hot Search
         env:
           HOT_TOP_N: '20'
           HOT_ENABLE_FALLBACK: 'true'
           HOT_API_BASE: ${{ secrets.HOT_API_BASE }}
-        run: |
-          python scripts/fetch_hot.py
+          SERVERCHAN_SENDKEY: ${{ secrets.SERVERCHAN_SENDKEY }}
+        run: python scripts/fetch_hot.py
 
-      # 5. 提交JSON
       - name: Commit and Push
         uses: stefanzweifel/git-auto-commit-action@v5
         with:
