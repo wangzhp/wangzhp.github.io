@@ -17,7 +17,7 @@ jobs:
   daily:
     # Use the Windows computer registered as a repository self-hosted runner.
     runs-on: [self-hosted, Windows, X64]
-    timeout-minutes: 60
+    timeout-minutes: 90
     env:
       PYTHON: 'G:\Python311\python.exe'
       PYTHONUTF8: '1'
@@ -47,6 +47,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Could not determine runner outbound IPv4." }
 
       - name: Install dependencies
+        timeout-minutes: 20
         shell: powershell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File {0}
         run: |
           $OutputEncoding = New-Object System.Text.UTF8Encoding($false)
@@ -81,6 +82,7 @@ jobs:
           Invoke-WithRetry -TaskName "Install requirements" -MaxAttempts 3 -DelaySeconds 20 -Action { & $env:PYTHON -m pip install -r scripts/requirements.txt }
 
       - name: Generate daily digest and AI article
+        timeout-minutes: 40
         env:
           DASHSCOPE_API_KEY: ${{ secrets.DASHSCOPE_API_KEY }}
           DASHSCOPE_BASE_URL: ${{ vars.DASHSCOPE_BASE_URL }}
@@ -162,6 +164,7 @@ jobs:
           }
 
       - name: Send two WeChat messages
+        timeout-minutes: 10
         env:
           SERVERCHAN_SENDKEY: ${{ secrets.SERVERCHAN_SENDKEY }}
         shell: powershell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File {0}
@@ -196,6 +199,7 @@ jobs:
           Invoke-WithRetry -TaskName "Send ServerChan notifications" -MaxAttempts 2 -DelaySeconds 20 -Action { & $env:PYTHON scripts/send_daily.py }
 
       - name: Sync daily digest and AI article to WeChat drafts
+        timeout-minutes: 20
         env:
           WECHAT_APPID: ${{ secrets.WECHAT_APPID }}
           WECHAT_APPSECRET: ${{ secrets.WECHAT_APPSECRET }}
