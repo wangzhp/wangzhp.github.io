@@ -69,8 +69,8 @@ jobs:
               return;
             }
 
-            if (recentRuns.length >= maxDispatchesPerHour) {
-              core.warning("最近一小时已自动/手动运行 " + recentRuns.length + " 次，达到每小时最多 3 次的保护上限。");
+            if (recentDispatches.length >= maxDispatchesPerHour) {
+              core.warning("最近一小时已自动/手动运行 " + recentDispatches.length + " 次，达到每小时最多 3 次的保护上限。");
               const newest = [...recentDispatches].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0];
               if (process.env.SERVERCHAN_SENDKEY && newest &&
                   now - Date.parse(newest.created_at) < 12 * 60 * 1000) {
