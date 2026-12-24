@@ -474,7 +474,7 @@ def sync_one(token, state, key, article):
                 result = api_post("/draft/add", token, {"articles": [article]})
             except RuntimeError as retry_exc:
                 retry_text = str(retry_exc).lower()
-                if any(word in retry_text for word in ("超时", "timeout", "网络请求失败", "network")):
+                if any(word in retry_text for word in ("超时", "timeout", "网络请求失败", "network", "不是有效 json", "格式异常")):
                     draft_state["create_pending"]["status"] = "uncertain"
                     draft_state["create_pending"]["last_error"] = str(retry_exc)
                 else:
@@ -484,7 +484,7 @@ def sync_one(token, state, key, article):
                 raise
         else:
             # 网络超时/连接中断时无法判断微信服务端是否已完成创建。
-            uncertain = any(word in error_text for word in ("超时", "timeout", "网络请求失败", "network"))
+            uncertain = any(word in error_text for word in ("超时", "timeout", "网络请求失败", "network", "不是有效 json", "格式异常"))
             draft_state["create_pending"]["status"] = "uncertain" if uncertain else "failed"
             draft_state["create_pending"]["last_error"] = str(exc)
             save_state(state)
