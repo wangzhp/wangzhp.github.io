@@ -665,7 +665,7 @@ def main():
             f"{SOURCES[key]['name']}: {all_data['status'].get(key, {}).get('error', '抓取失败')}"
             for key in SOURCES
         )
-        send_serverchan("热搜采集全部失败", f"本次没有任何平台获取到新数据，已保留原 hot.json。\\n\\n{details}")
+        send_serverchan("热搜采集全部失败", f"本次没有任何平台获取到新数据，已保留原 hot.json。\n\n{details}")
         logging.error("所有平台均未获取到新数据，保留原文件不覆盖")
         raise SystemExit(1)
 
