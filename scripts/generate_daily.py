@@ -303,7 +303,7 @@ def main():
           json={"model":model,"messages":[
             {"role":"system","content":"你只输出具体、可核对的新闻事实概括，不写空话，不虚构事实。"},
             {"role":"user","content":retry_prompt}
-          ],"temperature":0.1,"max_tokens":1800,"enable_thinking":False,
+          ],"temperature":0.1,"max_tokens":4000,"enable_thinking":False,
           "response_format":{"type":"json_object"},"stream":False},timeout=90)
         if retry_resp.ok:
             try:
