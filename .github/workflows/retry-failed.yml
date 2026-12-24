@@ -15,17 +15,18 @@ jobs:
   retry:
     if: github.event.workflow_run.conclusion == 'failure'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - name: Retry failed jobs when safe
         uses: actions/github-script@v7
         with:
           script: |
             const run = context.payload.workflow_run;
-            const maxAttempts = 3; // 首次执行 + 最多 2 次自动补跑
+            // 首次执行 + 最多 4 次自动补跑。run_attempt 是当前失败的尝试次数。
+            const maxAttempts = 5;
 
             if (run.run_attempt >= maxAttempts) {
-              core.notice(`已达到最大执行次数 ${maxAttempts}，不再自动重试。`);
+              core.warning(`已达到最大执行次数 ${maxAttempts}，本次不再自动重试。run_id=${run.id}`);
               return;
             }
 
@@ -36,32 +37,46 @@ jobs:
               per_page: 100
             });
 
+            const failedJobs = data.jobs.filter(job =>
+              ["failure", "timed_out", "startup_failure", "action_required"].includes(job.conclusion)
+            );
             const failedSteps = data.jobs.flatMap(job =>
               (job.steps || [])
-                .filter(step => step.conclusion === "failure")
-                .map(step => ({ job: job.name, step: step.name }))
+                .filter(step => ["failure", "timed_out"].includes(step.conclusion))
+                .map(step => ({ job: job.name, step: step.name, conclusion: step.conclusion }))
             );
 
+            core.info("失败 Job：" + JSON.stringify(failedJobs.map(job => ({
+              name: job.name, conclusion: job.conclusion
+            }))));
             core.info("失败步骤：" + JSON.stringify(failedSteps));
 
-            // 微信 draft/add 可能出现“微信已创建成功，但客户端超时”的不确定结果。
-            // 微信草稿同步步骤失败时不自动重跑，避免 add 请求结果不确定导致重复草稿。
-            // 状态保存步骤失败则允许重跑：草稿同步具备 media_id 更新和内容指纹幂等保护。
+            // 微信草稿 add 接口存在“服务端已创建、客户端却超时”的不确定性。
+            // 该步骤失败时不自动重跑，避免重复创建草稿；其他网络超时（如 Checkout）
+            // 允许重新执行失败 Job。重新执行整个 daily Job 前仍需通过下面的安全检查。
             const unsafeSteps = [
-              "Sync daily digest and AI article to WeChat drafts",
+              "Sync daily digest and AI article to WeChat drafts"
             ];
             const unsafeFailure = failedSteps.find(item => unsafeSteps.includes(item.step));
 
             if (unsafeFailure) {
               core.warning(
-                `失败发生在“${unsafeFailure.step}”。为避免微信草稿重复创建，已跳过自动补跑；请先检查公众号草稿箱和仓库 data/push 状态。`
+                `失败发生在“${unsafeFailure.step}”，为避免重复创建微信草稿，跳过自动补跑。请先检查公众号草稿箱及 data/push 状态。`
               );
               return;
             }
 
+            if (failedJobs.length === 0) {
+              core.warning("未识别到可安全重跑的失败 Job，跳过自动补跑。");
+              return;
+            }
+
+            // 递增等待，避免网络故障期间连续撞击 GitHub / Self-hosted Runner。
+            const delaySeconds = Math.min(30 * (2 ** (run.run_attempt - 1)), 240);
             core.notice(
-              `第 ${run.run_attempt} 次执行失败，准备自动补跑失败任务（最多 ${maxAttempts} 次总尝试）。`
+              `第 ${run.run_attempt} 次执行失败（${failedJobs.map(j => j.conclusion).join(", ")}），${delaySeconds} 秒后重新唤起失败 Job；最多 ${maxAttempts} 次总尝试。`
             );
+            await new Promise(resolve => setTimeout(resolve, delaySeconds * 1000));
 
             await github.request(
               "POST /repos/{owner}/{repo}/actions/runs/{run_id}/rerun-failed-jobs",
@@ -72,4 +87,4 @@ jobs:
               }
             );
 
-            core.notice("已向 GitHub 提交失败任务重跑请求。");
+            core.notice(`已成功提交失败 Job 重跑请求。run_id=${run.id}`);
