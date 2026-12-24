@@ -270,7 +270,7 @@ def main():
         terms=[]
         for source_title in [item.get("title","")]+item.get("evidence_titles",[]):
             terms.extend(
-                term for term in re.findall(r"[\\u3400-\\u4dbf\\u4e00-\\u9fff]{2,}|[A-Za-z0-9]{2,}",source_title)
+                term for term in re.findall(r"[㐀-䶿一-鿿]{2,}|[A-Za-z0-9]{2,}",source_title)
                 if len(term)>=2
             )
         return not terms or any(term in description for term in terms)
@@ -309,7 +309,7 @@ def main():
             try:
                 retry_obj=retry_resp.json()["choices"][0]["message"]["content"]
                 if isinstance(retry_obj,str):
-                    retry_obj=json.loads(re.sub(r"^\\x60{3}(?:json)?\\s*|\\s*\\x60{3}$","",retry_obj.strip(),flags=re.I))
+                    retry_obj=json.loads(re.sub(r"^`{3}(?:json)?\s*|\s*`{3}$","",retry_obj.strip(),flags=re.I))
                 retry_rows=retry_obj.get("items",[]) if isinstance(retry_obj,dict) else []
                 for row in retry_rows:
                     if not isinstance(row,dict):
