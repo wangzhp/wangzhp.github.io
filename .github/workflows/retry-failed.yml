@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   retry:
-    if: github.event.workflow_run.conclusion == 'failure'
+    if: contains(fromJSON('["failure", "timed_out"]'), github.event.workflow_run.conclusion)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -51,17 +51,19 @@ jobs:
             }))));
             core.info("失败步骤：" + JSON.stringify(failedSteps));
 
-            // 微信草稿 add 接口存在“服务端已创建、客户端却超时”的不确定性。
-            // 该步骤失败时不自动重跑，避免重复创建草稿；其他网络超时（如 Checkout）
-            // 允许重新执行失败 Job。重新执行整个 daily Job 前仍需通过下面的安全检查。
-            const unsafeSteps = [
-              "Sync daily digest and AI article to WeChat drafts"
-            ];
-            const unsafeFailure = failedSteps.find(item => unsafeSteps.includes(item.step));
+            // rerun-failed-jobs 会重新执行整个失败 Job，而不只是失败步骤。
+            // 只要本次运行已经进入过微信草稿步骤（无论该步骤成功还是失败），
+            // 就不能重跑整个 Job，避免重复创建草稿或重复执行前序发送动作。
+            const draftStepName = "Sync daily digest and AI article to WeChat drafts";
+            const draftStepStarted = data.jobs.some(job =>
+              (job.steps || []).some(step =>
+                step.name === draftStepName && step.conclusion !== "skipped"
+              )
+            );
 
-            if (unsafeFailure) {
+            if (draftStepStarted) {
               core.warning(
-                `失败发生在“${unsafeFailure.step}”，为避免重复创建微信草稿，跳过自动补跑。请先检查公众号草稿箱及 data/push 状态。`
+                "本次运行已进入公众号草稿同步步骤。为避免重复创建草稿或重复执行前序发送动作，跳过整个 Job 的自动补跑。请先检查公众号草稿箱及 data/push 状态。"
               );
               return;
             }
