@@ -353,6 +353,33 @@ def make_article(title, author, digest, markdown, source_url, cover_id):
     }
 
 
+def find_unresolved_create_pending():
+    """Find uncertain draft/add operations across all dates, not only today's state."""
+    if not STATE_DIR.exists():
+        return None
+    for path in sorted(STATE_DIR.glob("*.json")):
+        try:
+            saved = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        drafts = saved.get("wechat_drafts") if isinstance(saved, dict) else None
+        if not isinstance(drafts, dict):
+            continue
+        for draft_key, draft in drafts.items():
+            if not isinstance(draft, dict):
+                continue
+            pending = draft.get("create_pending") or {}
+            if pending.get("status") in ("creating", "uncertain"):
+                return {
+                    "date": saved.get("date") or path.stem,
+                    "key": draft_key,
+                    "title": pending.get("title") or "",
+                    "started_at": pending.get("started_at") or "",
+                    "status": pending.get("status")
+                }
+    return None
+
+
 def sync_one(token, state, key, article):
     # Bump this when HTML/content normalization changes so existing drafts are refreshed in place.
     fingerprint = hashlib.sha256(json.dumps(
@@ -400,17 +427,21 @@ def sync_one(token, state, key, article):
                     "请检查公众号后台草稿状态及 media_id。原始错误：%s" % (key, exc)
                 ) from exc
 
-    # 在调用 draft/add 前先持久化 pending 标记。
-    # 若服务端已创建草稿但响应超时，后续运行必须先人工核对，不能盲目再次创建。
-    pending = draft_state.get("create_pending") or {}
-    if pending.get("content_hash") == fingerprint and pending.get("status") in ("creating", "uncertain"):
+    # 任意日期、任意文章只要存在未确认的 draft/add，就禁止再创建新草稿。
+    # 状态按日期持久化，扫描全部状态文件，避免跨天运行绕过防重复保护。
+    unresolved = find_unresolved_create_pending()
+    if unresolved:
         raise RuntimeError(
-            "%s 上次创建草稿的结果不确定（可能微信已创建但响应超时）。"
-            "为防止重复草稿，本次停止自动创建。请先检查公众号草稿箱；"
-            "若已存在对应草稿，请补录 media_id 或清理 data/push/%s.json 中的 create_pending 后再运行。"
-            % (key, state["date"])
+            "检测到尚未核实的公众号草稿创建记录：日期=%s，类型=%s，标题=%s，状态=%s，开始时间=%s。"
+            "为防止重复草稿，已停止本次所有新建操作。请先检查公众号草稿箱；"
+            "确认已创建后补录 media_id，确认未创建后再人工清理对应状态文件中的 create_pending。"
+            % (
+                unresolved["date"], unresolved["key"], unresolved["title"],
+                unresolved["status"], unresolved["started_at"]
+            )
         )
 
+    # 在调用 draft/add 前先持久化 pending 标记。
     draft_state["create_pending"] = {
         "content_hash": fingerprint,
         "title": article.get("title", ""),
@@ -432,6 +463,13 @@ def sync_one(token, state, key, article):
             )
             fresh_cover_id = upload_cover_media(token)
             article["thumb_media_id"] = fresh_cover_id
+            # 封面素材变化后重新计算指纹，确保记录与最终提交给微信的文章一致。
+            fingerprint = hashlib.sha256(json.dumps(
+                {"format_version": 7, "article": article},
+                ensure_ascii=False, sort_keys=True
+            ).encode("utf-8")).hexdigest()
+            draft_state["create_pending"]["content_hash"] = fingerprint
+            save_state(state)
             try:
                 result = api_post("/draft/add", token, {"articles": [article]})
             except RuntimeError as retry_exc:
@@ -453,7 +491,11 @@ def sync_one(token, state, key, article):
             raise
     media_id = result.get("media_id")
     if not media_id:
-        raise RuntimeError(key + " 创建草稿失败：微信响应中没有 media_id。")
+        # 服务端响应异常时无法确认是否已经创建，必须按 uncertain 处理。
+        draft_state["create_pending"]["status"] = "uncertain"
+        draft_state["create_pending"]["last_error"] = "微信响应中没有 media_id，无法确认服务端是否已创建草稿。"
+        save_state(state)
+        raise RuntimeError(key + " 创建草稿结果不确定：微信响应中没有 media_id。为避免重复创建，已锁定后续新建操作，请检查公众号草稿箱。")
     draft_state.update({
         "media_id": media_id,
         "content_hash": fingerprint,
