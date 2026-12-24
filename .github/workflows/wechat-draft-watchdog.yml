@@ -27,7 +27,7 @@ jobs:
           script: |
             const workflowId = "daily-content.yml";
             const alertFile = "data/push/watchdog-alert.json";
-            const maxRunningMinutes = 75;
+            const maxRunningMinutes = 45;
             const { data } = await github.rest.actions.listWorkflowRuns({
               owner: context.repo.owner,
               repo: context.repo.repo,
@@ -37,7 +37,7 @@ jobs:
 
             const runs = (data.workflow_runs || [])
               .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
-            const run = runs[0];
+            const run = runs.find(item => item.status === "in_progress") || runs[0];
 
             if (!run) {
               core.warning("尚未找到每日内容工作流运行记录。");
@@ -71,7 +71,17 @@ jobs:
               if (draftFailures.length) {
                 reason = "微信公众号草稿同步步骤执行失败或超时。由于微信可能已创建草稿但响应超时，系统不会自动重跑该步骤，以免产生重复草稿。";
               } else if (run.conclusion === "timed_out") {
-                reason = "每日内容工作流整体超时。请检查 Self-hosted Runner 是否在线及执行日志。";
+                const draftStepWasEntered = jobs.some(job =>
+                  (job.steps || []).some(step =>
+                    step.name === "Sync daily digest and AI article to WeChat drafts" &&
+                    step.conclusion !== "skipped"
+                  )
+                );
+                // 未进入草稿步骤的超时由 retry-failed.yml 自动重跑；
+                // 只有已触及草稿步骤，或已耗尽 5 次尝试，才由巡检告警。
+                if (draftStepWasEntered || run.run_attempt >= 5) {
+                  reason = "每日内容工作流整体超时，且已进入公众号草稿同步阶段或已耗尽自动重试次数。请检查 Self-hosted Runner、公众号草稿箱及执行日志。";
+                }
               }
             }
 
