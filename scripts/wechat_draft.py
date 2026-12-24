@@ -400,21 +400,57 @@ def sync_one(token, state, key, article):
                     "请检查公众号后台草稿状态及 media_id。原始错误：%s" % (key, exc)
                 ) from exc
 
+    # 在调用 draft/add 前先持久化 pending 标记。
+    # 若服务端已创建草稿但响应超时，后续运行必须先人工核对，不能盲目再次创建。
+    pending = draft_state.get("create_pending") or {}
+    if pending.get("content_hash") == fingerprint and pending.get("status") in ("creating", "uncertain"):
+        raise RuntimeError(
+            "%s 上次创建草稿的结果不确定（可能微信已创建但响应超时）。"
+            "为防止重复草稿，本次停止自动创建。请先检查公众号草稿箱；"
+            "若已存在对应草稿，请补录 media_id 或清理 data/push/%s.json 中的 create_pending 后再运行。"
+            % (key, state["date"])
+        )
+
+    draft_state["create_pending"] = {
+        "content_hash": fingerprint,
+        "title": article.get("title", ""),
+        "started_at": datetime.now(CST).isoformat(),
+        "status": "creating"
+    }
+    save_state(state)
+
     try:
         result = api_post("/draft/add", token, {"articles": [article]})
     except RuntimeError as exc:
         error_text = str(exc).lower()
         # 40007 on draft/add is commonly caused by a deleted/invalid
-        # thumb_media_id. Refresh the permanent cover once, then retry.
-        if "40007" not in error_text or "invalid media_id" not in error_text:
+        # thumb_media_id. Refresh the permanent cover once, then retry once.
+        if "40007" in error_text and "invalid media_id" in error_text:
+            logging.warning(
+                "%s 创建草稿时封面素材 media_id 无效（40007），"
+                "将重新上传封面并自动重试一次。", key
+            )
+            fresh_cover_id = upload_cover_media(token)
+            article["thumb_media_id"] = fresh_cover_id
+            try:
+                result = api_post("/draft/add", token, {"articles": [article]})
+            except RuntimeError as retry_exc:
+                retry_text = str(retry_exc).lower()
+                if any(word in retry_text for word in ("超时", "timeout", "网络请求失败", "network")):
+                    draft_state["create_pending"]["status"] = "uncertain"
+                    draft_state["create_pending"]["last_error"] = str(retry_exc)
+                else:
+                    draft_state["create_pending"]["status"] = "failed"
+                    draft_state["create_pending"]["last_error"] = str(retry_exc)
+                save_state(state)
+                raise
+        else:
+            # 网络超时/连接中断时无法判断微信服务端是否已完成创建。
+            uncertain = any(word in error_text for word in ("超时", "timeout", "网络请求失败", "network"))
+            draft_state["create_pending"]["status"] = "uncertain" if uncertain else "failed"
+            draft_state["create_pending"]["last_error"] = str(exc)
+            save_state(state)
             raise
-        logging.warning(
-            "%s 创建草稿时封面素材 media_id 无效（40007），"
-            "将重新上传封面并自动重试一次。", key
-        )
-        fresh_cover_id = upload_cover_media(token)
-        article["thumb_media_id"] = fresh_cover_id
-        result = api_post("/draft/add", token, {"articles": [article]})
     media_id = result.get("media_id")
     if not media_id:
         raise RuntimeError(key + " 创建草稿失败：微信响应中没有 media_id。")
@@ -424,6 +460,7 @@ def sync_one(token, state, key, article):
         "created_at": datetime.now(CST).isoformat(),
         "status": "created"
     })
+    draft_state.pop("create_pending", None)
     save_state(state)
     logging.info("%s 已创建公众号草稿。media_id=%s", key, media_id)
 
