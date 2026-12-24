@@ -159,24 +159,8 @@ def render_cover_png():
     return output.getvalue()
 
 
-def get_cover_media_id(token):
-    """Use a configured ID when supplied; otherwise upload and cache the repo cover."""
-    configured = os.getenv("WECHAT_THUMB_MEDIA_ID", "").strip()
-    if configured:
-        logging.info("使用 GitHub Secret 中配置的公众号封面素材。")
-        return configured
-
-    state_file = ROOT / "data/wechat_media.json"
-    if state_file.exists():
-        try:
-            cached = json.loads(state_file.read_text(encoding="utf-8"))
-            media_id = str(cached.get("cover_media_id") or "").strip()
-            if media_id:
-                logging.info("复用仓库中已缓存的公众号封面素材。")
-                return media_id
-        except (OSError, ValueError):
-            logging.warning("封面素材缓存文件不可用，将重新上传封面。")
-
+def upload_cover_media(token):
+    """Upload a fresh permanent cover and replace the local cache."""
     png_bytes = render_cover_png()
     try:
         response = requests.post(
@@ -192,15 +176,36 @@ def get_cover_media_id(token):
     if result.get("errcode") or not result.get("media_id"):
         raise RuntimeError("上传公众号永久封面素材失败：" +
                            str(result.get("errcode", "")) + " " + str(result.get("errmsg", "响应中没有 media_id")))
-    media_id = result["media_id"]
+    media_id = str(result["media_id"]).strip()
+    state_file = ROOT / "data/wechat_media.json"
     state_file.parent.mkdir(parents=True, exist_ok=True)
     state_file.write_text(json.dumps({
         "cover_media_id": media_id,
         "uploaded_at": datetime.now(CST).isoformat(),
         "source": "assets/wechat-cover.svg"
     }, ensure_ascii=False, indent=2), encoding="utf-8")
-    logging.info("通用封面已自动上传到公众号永久素材库，素材 ID 已写入 data/wechat_media.json。")
+    logging.info("新封面已上传并更新 data/wechat_media.json。")
     return media_id
+
+
+def get_cover_media_id(token):
+    """Use a configured or cached ID; upload a cover when neither is available."""
+    configured = os.getenv("WECHAT_THUMB_MEDIA_ID", "").strip()
+    if configured:
+        logging.info("使用 GitHub Secret 中配置的公众号封面素材。")
+        return configured
+
+    state_file = ROOT / "data/wechat_media.json"
+    if state_file.exists():
+        try:
+            cached = json.loads(state_file.read_text(encoding="utf-8"))
+            media_id = str(cached.get("cover_media_id") or "").strip()
+            if media_id:
+                logging.info("复用仓库中已缓存的公众号封面素材。")
+                return media_id
+        except (OSError, ValueError):
+            logging.warning("封面素材缓存文件不可用，将重新上传封面。")
+    return upload_cover_media(token)
 
 
 def decode_unicode_escapes(value):
@@ -395,7 +400,21 @@ def sync_one(token, state, key, article):
                     "请检查公众号后台草稿状态及 media_id。原始错误：%s" % (key, exc)
                 ) from exc
 
-    result = api_post("/draft/add", token, {"articles": [article]})
+    try:
+        result = api_post("/draft/add", token, {"articles": [article]})
+    except RuntimeError as exc:
+        error_text = str(exc).lower()
+        # 40007 on draft/add is commonly caused by a deleted/invalid
+        # thumb_media_id. Refresh the permanent cover once, then retry.
+        if "40007" not in error_text or "invalid media_id" not in error_text:
+            raise
+        logging.warning(
+            "%s 创建草稿时封面素材 media_id 无效（40007），"
+            "将重新上传封面并自动重试一次。", key
+        )
+        fresh_cover_id = upload_cover_media(token)
+        article["thumb_media_id"] = fresh_cover_id
+        result = api_post("/draft/add", token, {"articles": [article]})
     media_id = result.get("media_id")
     if not media_id:
         raise RuntimeError(key + " 创建草稿失败：微信响应中没有 media_id。")
