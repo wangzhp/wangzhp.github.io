@@ -51,16 +51,29 @@ def save_state(state):
 
 
 def request_json(method, url, **kwargs):
-    try:
-        response = requests.request(method, url, timeout=45, **kwargs)
-        response.raise_for_status()
-        data = response.json()
-    except requests.Timeout as exc:
-        raise RuntimeError("微信公众号接口请求超时，请重新运行工作流。") from exc
-    except requests.RequestException as exc:
-        raise RuntimeError("微信公众号接口网络请求失败：" + str(exc)) from exc
-    except ValueError as exc:
-        raise RuntimeError("微信公众号接口返回的不是有效 JSON。") from exc
+    # Only retry GET requests (currently access-token lookup). Never blindly retry
+    # draft creation/update POSTs because a read timeout can leave their result uncertain.
+    attempts = 3 if method.upper() == "GET" else 1
+    response = None
+    for attempt in range(1, attempts + 1):
+        try:
+            response = requests.request(method, url, timeout=(15, 45), **kwargs)
+            response.raise_for_status()
+            data = response.json()
+            break
+        except requests.ConnectionError as exc:
+            if attempt < attempts:
+                delay = 5 * attempt
+                logging.warning("微信公众号 GET 接口连接失败，第 %s/%s 次；%s 秒后重试", attempt, attempts, delay)
+                time.sleep(delay)
+                continue
+            raise RuntimeError("微信公众号接口网络请求失败：" + str(exc)) from exc
+        except requests.Timeout as exc:
+            raise RuntimeError("微信公众号接口请求超时，请重新运行工作流。") from exc
+        except requests.RequestException as exc:
+            raise RuntimeError("微信公众号接口网络请求失败：" + str(exc)) from exc
+        except ValueError as exc:
+            raise RuntimeError("微信公众号接口返回的不是有效 JSON。") from exc
     if not isinstance(data, dict):
         raise RuntimeError("微信公众号接口返回格式异常。")
     return data
