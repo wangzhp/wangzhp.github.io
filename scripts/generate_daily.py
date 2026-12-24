@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-import json, logging, os, re, difflib
+import json, logging, os, re, difflib, time
 from datetime import datetime, timezone, timedelta
 from html import escape
 from pathlib import Path
@@ -10,6 +10,21 @@ ROOT=Path(__file__).resolve().parent.parent
 HOT=ROOT/"data/hot.json"; DAILY=ROOT/"data/daily.json"; ART=ROOT/"articles"
 CST=timezone(timedelta(hours=8))
 logging.basicConfig(level=logging.INFO,format="%(asctime)s [%(levelname)s] %(message)s")
+
+
+def post_with_connect_retry(url, *, timeout=120, **kwargs):
+    """Retry transient connection failures without retrying slow model responses."""
+    read_timeout = timeout[1] if isinstance(timeout, tuple) else timeout
+    for attempt in range(1, 4):
+        try:
+            return requests.post(url, timeout=(15, read_timeout), **kwargs)
+        except requests.ConnectionError:
+            if attempt >= 3:
+                raise
+            delay = 5 * attempt
+            logging.warning("AI 接口连接失败，第 %s/3 次；%s 秒后重试", attempt, delay)
+            time.sleep(delay)
+
 
 def main():
     date=datetime.now(CST).strftime("%Y-%m-%d")
@@ -95,7 +110,7 @@ def main():
 候选新闻：
 {digest_candidates}
 """
-    digest_resp=requests.post(base+"/chat/completions",
+    digest_resp=post_with_connect_retry(base+"/chat/completions",
       headers={"Authorization":"Bearer "+api_key,"Content-Type":"application/json"},
       json={"model":model,"messages":[
         {"role":"system","content":"你是严谨的中文新闻编辑，擅长跨来源事件聚类、去重和新闻价值排序。"},
@@ -239,7 +254,7 @@ def main():
 新闻素材：
 {json.dumps(summary_input,ensure_ascii=False)}
 """
-    summary_resp=requests.post(base+"/chat/completions",
+    summary_resp=post_with_connect_retry(base+"/chat/completions",
       headers={"Authorization":"Bearer "+api_key,"Content-Type":"application/json"},
       json={"model":model,"messages":[
         {"role":"system","content":"你是严谨的新闻编辑，只写有事实依据的新闻概括，拒绝空泛套话和虚构细节。"},
@@ -298,7 +313,7 @@ def main():
 待重新生成的条目：
 {json.dumps(retry_input,ensure_ascii=False)}
 """
-        retry_resp=requests.post(base+"/chat/completions",
+        retry_resp=post_with_connect_retry(base+"/chat/completions",
           headers={"Authorization":"Bearer "+api_key,"Content-Type":"application/json"},
           json={"model":model,"messages":[
             {"role":"system","content":"你只输出具体、可核对的新闻事实概括，不写空话，不虚构事实。"},
@@ -383,7 +398,7 @@ def main():
 {json.dumps(topics[:35],ensure_ascii=False)}
 """)
     try:
-        resp=requests.post(base+"/chat/completions",headers={"Authorization":"Bearer "+api_key,"Content-Type":"application/json"},
+        resp=post_with_connect_retry(base+"/chat/completions",headers={"Authorization":"Bearer "+api_key,"Content-Type":"application/json"},
           json={"model":model,"messages":[{"role":"system","content":"你是一名严谨的中文新媒体编辑，优先保证事实边界与可读性。"},{"role":"user","content":prompt}],"temperature":0.7,"max_tokens":8192,"enable_thinking":False,"response_format":{"type":"json_object"},"stream":False},timeout=120)
     except requests.Timeout as exc:
         raise RuntimeError("阿里云百炼请求超时，请稍后重新运行。") from exc
@@ -467,7 +482,7 @@ def main():
 正文至少 1600 个中文字符，建议 1800—2600 字。通过补充新的观察、不同立场、现实影响和有价值的讨论来写深写透，不得重复凑字数。
 继续遵守所有写作要求：文章中不得提及热搜、热榜、榜单、平台排名或素材来源；不要写成热点盘点或 AI 模板评论。只返回 title、summary、content 三个字段组成的严格 JSON。
 """
-        retry=requests.post(base+"/chat/completions",
+        retry=post_with_connect_retry(base+"/chat/completions",
           headers={"Authorization":"Bearer "+api_key,"Content-Type":"application/json"},
           json={"model":model,"messages":[{"role":"system","content":"你是严谨、成熟的中文微信公众号主编，必须完整执行篇幅要求。"},{"role":"user","content":expand_prompt}],"temperature":0.75,"max_tokens":8192,"enable_thinking":False,"response_format":{"type":"json_object"},"stream":False},timeout=180)
         if retry.status_code==401: raise RuntimeError("百炼 API 认证失败（HTTP 401），请检查 DASHSCOPE_API_KEY。")
