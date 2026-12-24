@@ -49,12 +49,14 @@ jobs:
               ["queued", "in_progress", "requested", "waiting", "pending"].includes(run.status)
             );
 
-            const recentRuns = runs.filter(run =>
+            // 只统计 workflow_dispatch 补跑次数，不把每小时两次的正常定时任务算进去。
+            const recentDispatches = runs.filter(run =>
+              run.event === "workflow_dispatch" &&
               now - Date.parse(run.created_at) < 60 * 60 * 1000
             );
 
             core.info("最近成功时间：" + (latestSuccess ? latestSuccess.completed_at : "暂无成功记录"));
-            core.info("最近一小时采集运行次数：" + recentRuns.length);
+            core.info("最近一小时手动/自动补跑次数：" + recentDispatches.length);
             core.info("当前运行中的采集任务：" + activeRuns.length);
 
             if (!stale) {
@@ -69,7 +71,7 @@ jobs:
 
             if (recentRuns.length >= maxDispatchesPerHour) {
               core.warning("最近一小时已自动/手动运行 " + recentRuns.length + " 次，达到每小时最多 3 次的保护上限。");
-              const newest = recentRuns.sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0];
+              const newest = [...recentDispatches].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0];
               if (process.env.SERVERCHAN_SENDKEY && newest &&
                   now - Date.parse(newest.created_at) < 12 * 60 * 1000) {
                 const key = process.env.SERVERCHAN_SENDKEY;
