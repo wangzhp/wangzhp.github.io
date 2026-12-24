@@ -19,10 +19,23 @@ def main():
             old_daily=json.loads(DAILY.read_text(encoding="utf-8"))
             old_body=str((old_daily.get("article") or {}).get("markdown") or "")
             old_length=len(re.findall(r"[\u3400-\u4dbf\u4e00-\u9fff]",old_body))
-            if old_length>=1600 and int(old_daily.get("digest_count") or 0)>=10:
-                logging.info("今日文章和精选日报均已生成，跳过重复生成（日报 %s 条）",old_daily.get("digest_count")); return
+            old_digest=str(old_daily.get("digest_markdown") or "")
+            old_items=old_daily.get("digest_items") or []
+            generic_markers=("相关讨论持续受到关注","围绕“","具体背景、后续进展及实际影响仍需结合权威信息进一步核实","今日精选","更新时间：")
+            digest_is_valid=(
+                len(old_items)>=10
+                and all(
+                    isinstance(x,dict)
+                    and len(str(x.get("description") or "").strip())>=20
+                    and not any(marker in str(x.get("description") or "") for marker in generic_markers)
+                    for x in old_items
+                )
+                and not any(marker in old_digest for marker in generic_markers)
+            )
+            if old_length>=1600 and digest_is_valid:
+                logging.info("今日文章和新闻摘要均已生成且通过质量检查，跳过重复生成（日报 %s 条）",len(old_items)); return
             if old_length>=1600:
-                logging.info("今日文章已存在，但尚无新版精选日报，将重新生成日报和文章")
+                logging.warning("检测到今日旧日报摘要缺失或仍为模板文案，将重新生成日报和文章")
             else:
                 logging.warning("今日已有文章仅 %s 个中文字符，低于 1600 字，将重新生成",old_length)
         except (OSError,ValueError,TypeError):
@@ -239,7 +252,7 @@ def main():
     try:
         summary_obj=summary_resp.json()["choices"][0]["message"]["content"]
         if isinstance(summary_obj,str):
-            summary_obj=json.loads(re.sub(r"^\\x60{3}(?:json)?\\s*|\\s*\\x60{3}$","",summary_obj.strip(),flags=re.I))
+            summary_obj=json.loads(re.sub(r"^\x60{3}(?:json)?\s*|\s*\x60{3}$","",summary_obj.strip(),flags=re.I))
         summary_rows=summary_obj.get("items",[]) if isinstance(summary_obj,dict) else []
         summary_by_id={
             str(row.get("id")):clean_title(row.get("description"))
@@ -248,16 +261,19 @@ def main():
     except (ValueError,KeyError,IndexError,TypeError) as exc:
         raise RuntimeError("热点新闻摘要结果不是有效 JSON，本次不生成日报，避免发布空泛描述。") from exc
 
-    generic_patterns=("相关讨论持续受到关注","围绕","成为关注焦点","引发网友热议","具体背景、后续进展")
+    generic_patterns=("相关讨论持续受到关注","围绕","成为关注焦点","引发网友热议","具体背景、后续进展","仍需结合权威信息进一步核实")
     for i,item in enumerate(curated):
         description=summary_by_id.get(str(i+1),"")
         if len(description)<20 or any(pattern in description for pattern in generic_patterns):
             raise RuntimeError(f"第 {i+1} 条热点“{item['title']}”未生成有效新闻摘要；本次停止生成，避免发布模板化描述。")
+        # 摘要必须包含对标题中具体主体/动作/结果的概括，不能只是“受到关注”等泛化评价。
+        title_terms=[x for x in re.findall(r"[\\u3400-\\u9fff]{2,}|[A-Za-z0-9]{2,}",item["title"]) if len(x)>=2]
+        if title_terms and not any(term in description for term in title_terms):
+            logging.warning("第 %s 条摘要未复用标题中的关键词，请人工留意：%s",i+1,item["title"])
         item["description"]=description[:220]
 
-    digest=[f"# 每日热点日报｜{date}","",
-            f"> 更新时间：{data.get('update_time','未知')}（北京时间）",
-            f"> 今日精选 {len(curated)} 条，已跨平台合并重复事件",""]
+    # 日报开头不再展示更新时间、精选数量或跨平台去重说明，直接进入新闻列表。
+    digest=[f"# 每日热点日报｜{date}",""]
     for index,item in enumerate(curated,1):
         title=item["title"]
         url=item["url"]
