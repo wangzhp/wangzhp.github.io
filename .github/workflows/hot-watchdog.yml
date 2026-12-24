@@ -91,7 +91,7 @@ jobs:
               owner: context.repo.owner,
               repo: context.repo.repo,
               workflow_id: workflowId,
-              ref: context.payload.repository.default_branch || "main"
+              ref: "main"
             });
 
             core.notice("热搜数据超过 60 分钟未成功更新，已触发自动恢复。");
