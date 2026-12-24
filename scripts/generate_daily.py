@@ -267,7 +267,7 @@ def main():
         if len(description)<20 or any(pattern in description for pattern in generic_patterns):
             raise RuntimeError(f"第 {i+1} 条热点“{item['title']}”未生成有效新闻摘要；本次停止生成，避免发布模板化描述。")
         # 摘要必须包含对标题中具体主体/动作/结果的概括，不能只是“受到关注”等泛化评价。
-        title_terms=[x for x in re.findall(r"[\\u3400-\\u9fff]{2,}|[A-Za-z0-9]{2,}",item["title"]) if len(x)>=2]
+        title_terms=[x for x in re.findall(r"[\u3400-\u9fff]{2,}|[A-Za-z0-9]{2,}",item["title"]) if len(x)>=2]
         if title_terms and not any(term in description for term in title_terms):
             logging.warning("第 %s 条摘要未复用标题中的关键词，请人工留意：%s",i+1,item["title"])
         item["description"]=description[:220]
