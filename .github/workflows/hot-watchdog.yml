@@ -1,0 +1,106 @@
+name: Hot Search Watchdog
+
+on:
+  schedule:
+    # 每 10 分钟检查一次热搜采集任务
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: read
+
+concurrency:
+  group: hot-search-watchdog
+  cancel-in-progress: false
+
+jobs:
+  monitor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check freshness and recover if needed
+        uses: actions/github-script@v7
+        env:
+          SERVERCHAN_SENDKEY: ${{ secrets.SERVERCHAN_SENDKEY }}
+        with:
+          script: |
+            const workflowId = "fetch-hot.yml";
+            const staleMinutes = 60;
+            const maxDispatchesPerHour = 3;
+            const now = Date.now();
+
+            const { data } = await github.rest.actions.listWorkflowRuns({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              workflow_id: workflowId,
+              per_page: 100
+            });
+
+            const runs = data.workflow_runs || [];
+            const successfulRuns = runs
+              .filter(run => run.conclusion === "success" && run.completed_at)
+              .sort((a, b) => Date.parse(b.completed_at) - Date.parse(a.completed_at));
+            const latestSuccess = successfulRuns[0];
+            const latestSuccessAt = latestSuccess ? Date.parse(latestSuccess.completed_at) : 0;
+            const stale = !latestSuccess || (now - latestSuccessAt) > staleMinutes * 60 * 1000;
+
+            const activeRuns = runs.filter(run =>
+              ["queued", "in_progress", "requested", "waiting", "pending"].includes(run.status)
+            );
+
+            const recentRuns = runs.filter(run =>
+              now - Date.parse(run.created_at) < 60 * 60 * 1000
+            );
+
+            core.info("最近成功时间：" + (latestSuccess ? latestSuccess.completed_at : "暂无成功记录"));
+            core.info("最近一小时采集运行次数：" + recentRuns.length);
+            core.info("当前运行中的采集任务：" + activeRuns.length);
+
+            if (!stale) {
+              core.info("热搜数据在 60 分钟内成功更新，无需恢复。");
+              return;
+            }
+
+            if (activeRuns.length > 0) {
+              core.info("已有采集任务正在执行，暂不重复触发。");
+              return;
+            }
+
+            if (recentRuns.length >= maxDispatchesPerHour) {
+              core.warning("最近一小时已自动/手动运行 " + recentRuns.length + " 次，达到每小时最多 3 次的保护上限。");
+              const newest = recentRuns.sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0];
+              if (process.env.SERVERCHAN_SENDKEY && newest &&
+                  now - Date.parse(newest.created_at) < 12 * 60 * 1000) {
+                const key = process.env.SERVERCHAN_SENDKEY;
+                await fetch("https://sctapi.ftqq.com/" + key + ".send", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/x-www-form-urlencoded" },
+                  body: new URLSearchParams({
+                    title: "热搜采集连续异常，已暂停自动补跑",
+                    desp: "最近一小时采集任务已达到 3 次保护上限，且最近一次成功更新时间超过 60 分钟。请检查 GitHub Actions 日志。"
+                  })
+                });
+              }
+              return;
+            }
+
+            await github.rest.actions.createWorkflowDispatch({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              workflow_id: workflowId,
+              ref: context.payload.repository.default_branch || "main"
+            });
+
+            core.notice("热搜数据超过 60 分钟未成功更新，已触发自动恢复。");
+            if (process.env.SERVERCHAN_SENDKEY) {
+              const key = process.env.SERVERCHAN_SENDKEY;
+              await fetch("https://sctapi.ftqq.com/" + key + ".send", {
+                method: "POST",
+                headers: { "Content-Type": "application/x-www-form-urlencoded" },
+                body: new URLSearchParams({
+                  title: "热搜采集已触发自动恢复",
+                  desp: "检测到热搜数据超过 60 分钟未成功更新，已自动重新触发 Fetch Hot Search。"
+                })
+              });
+            }
