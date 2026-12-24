@@ -21,6 +21,7 @@ import re
 import time
 import logging
 import threading
+import os
 from pathlib import Path
 from datetime import datetime, timezone, timedelta
 from urllib.parse import quote
@@ -525,6 +526,31 @@ SOURCES = {
 }
 
 
+# ==================== Server酱通知 ====================
+
+def send_serverchan(title, desp):
+    """配置 SERVERCHAN_SENDKEY 后发送告警；未配置时静默跳过。"""
+    sendkey = os.getenv("SERVERCHAN_SENDKEY", "").strip()
+    if not sendkey:
+        logging.info("[通知] 未配置 SERVERCHAN_SENDKEY，跳过 Server酱通知")
+        return
+
+    try:
+        response = requests.post(
+            f"https://sctapi.ftqq.com/{sendkey}.send",
+            data={"title": title[:64], "desp": desp},
+            timeout=10
+        )
+        response.raise_for_status()
+        result = response.json()
+        if result.get("code") != 0:
+            logging.warning("[通知] Server酱返回异常：%s", result)
+        else:
+            logging.info("[通知] Server酱告警发送成功")
+    except Exception as exc:
+        logging.warning("[通知] Server酱发送失败：%s", exc)
+
+
 # ==================== 旧数据保护 ====================
 
 def load_old_data():
@@ -568,6 +594,8 @@ def main():
         "status": {}
     }
 
+    fresh_success_count = 0
+
     for key, conf in SOURCES.items():
         name = conf["name"]
 
@@ -585,6 +613,7 @@ def main():
                 "status": "success",
                 "count": len(items)
             }
+            fresh_success_count += 1
 
             logging.info(
                 "[%s] 抓取成功，共 %s 条",
@@ -630,9 +659,29 @@ def main():
         # 请求间隔，降低访问频率
         time.sleep(1)
 
+    # 所有平台均失败时，不更新文件和 update_time，避免旧数据被伪装成新数据。
+    if fresh_success_count == 0:
+        details = "; ".join(
+            f"{SOURCES[key]['name']}: {all_data['status'].get(key, {}).get('error', '抓取失败')}"
+            for key in SOURCES
+        )
+        send_serverchan("热搜采集全部失败", f"本次没有任何平台获取到新数据，已保留原 hot.json。\\n\\n{details}")
+        logging.error("所有平台均未获取到新数据，保留原文件不覆盖")
+        raise SystemExit(1)
+
     save_data(all_data)
 
-    logging.info("数据已写入：%s", DATA_FILE)
+    logging.info("数据已写入：%s；本次成功平台：%s/%s", DATA_FILE, fresh_success_count, len(SOURCES))
+
+    stale_platforms = [
+        SOURCES[key]["name"] for key, value in all_data["status"].items()
+        if value.get("status") != "success"
+    ]
+    if stale_platforms:
+        send_serverchan(
+            "热搜采集部分平台异常",
+            "以下平台本次抓取失败，页面继续展示上次有效数据：" + "、".join(stale_platforms)
+        )
 
     # 只要知乎或百度失败，就在 Actions 日志中明确提示
     for key in ("zhihu", "baidu"):
