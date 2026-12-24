@@ -95,7 +95,7 @@ def main():
     try:
         digest_obj=digest_resp.json()["choices"][0]["message"]["content"]
         if isinstance(digest_obj,str):
-            digest_obj=json.loads(re.sub(r"^\\x60{3}(?:json)?\\s*|\\s*\\x60{3}$","",digest_obj.strip(),flags=re.I))
+            digest_obj=json.loads(re.sub(r"^\x60{3}(?:json)?\s*|\s*\x60{3}$","",digest_obj.strip(),flags=re.I))
         if isinstance(digest_obj,list):
             digest_obj=next((x for x in digest_obj if isinstance(x,dict) and "items" in x),{})
         digest_items=digest_obj.get("items",[]) if isinstance(digest_obj,dict) else []
