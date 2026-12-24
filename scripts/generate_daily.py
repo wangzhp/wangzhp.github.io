@@ -135,9 +135,10 @@ def main():
         source_names=list(dict.fromkeys(x["source"] for x in matched))
         curated.append({
             "title":title,
-            "description":description or f"该话题围绕“{title}”展开，具体背景、后续进展及实际影响仍需结合权威信息进一步核实。",
+            "description":description,
             "url":urls[0] if urls else "",
-            "sources":source_names
+            "sources":source_names,
+            "evidence_titles":list(dict.fromkeys(x["title"] for x in matched))
         })
         seen_events.append({"title":title})
         used_candidate_ids.update(x["id"] for x in matched)
@@ -195,11 +196,64 @@ def main():
         # 避免把同一事件在不同平台的重复标题再次加入。
         if any(similar_title(title,old["title"]) for old in seen_events):
             continue
-        description=f"围绕“{title}”的相关讨论持续受到关注，事件的具体背景、后续进展及实际影响仍需结合权威信息进一步核实。"
-        add_curated(title,description,[candidate])
+        # 先保留空描述，待最终入选名单确定后统一生成新闻摘要，避免模板化兜底文案。
+        add_curated(title,"",[candidate])
 
     if len(curated)<10:
         raise RuntimeError(f"跨平台去重后仅有 {len(curated)} 条有效热点候选，至少需要 10 条；请检查采集数据是否完整。")
+
+    # 对最终入选热点统一生成新闻事实摘要，避免模型初筛漏项或兜底文案造成描述千篇一律。
+    # 输入包含同一事件在不同平台的原始标题；只允许概括标题明确支持的信息，不得补造细节。
+    summary_input=[
+        {"id":str(i+1),"title":item["title"],
+         "related_headlines":item.get("evidence_titles",[]),
+         "available_context":item.get("description","")}
+        for i,item in enumerate(curated)
+    ]
+    summary_prompt=f"""
+你是资深新闻编辑。请为下面每条新闻写一段真正有信息量的新闻摘要，供读者快速了解发生了什么。
+
+核心要求：
+1. 每条 45—85 个汉字，写成完整、自然的 1—2 句话。
+2. 必须概括具体事件：谁/什么机构/什么对象，发生了什么行为或变化，目前处于什么进展。标题或关联标题中出现的数字、地点、人物、机构、结果要尽可能准确地体现在摘要中。
+3. 不要复述标题，不要用“围绕……展开”“相关讨论持续受到关注”“引发网友热议”“成为关注焦点”“具体情况仍需进一步核实”等空话开头或凑字数。
+4. 不要写评论、感想、预测，不要评价事件影响，除非标题明确提供了相关事实。
+5. 严格依据标题和给出的关联标题。不能根据常识补造时间、地点、原因、身份、金额、伤亡、官方回应或后续结果。标题信息有限时，直接把已知事件说清楚，不要编造背景。
+6. 多个标题描述同一事件时，合并共同事实；如标题之间存在冲突，只采用明确一致的信息，不能自行拼接冲突数字。
+7. 每条摘要必须有明显差异，不能套用同一个句式。
+8. 只返回严格 JSON：{{"items":[{{"id":"1","description":"摘要"}}]}}。每个输入 id 都必须返回且只能返回一次。
+
+新闻素材：
+{json.dumps(summary_input,ensure_ascii=False)}
+"""
+    summary_resp=requests.post(base+"/chat/completions",
+      headers={"Authorization":"Bearer "+api_key,"Content-Type":"application/json"},
+      json={"model":model,"messages":[
+        {"role":"system","content":"你是严谨的新闻编辑，只写有事实依据的新闻概括，拒绝空泛套话和虚构细节。"},
+        {"role":"user","content":summary_prompt}
+      ],"temperature":0.2,"max_tokens":3500,"enable_thinking":False,
+      "response_format":{"type":"json_object"},"stream":False},timeout=120)
+    if not summary_resp.ok:
+        detail=summary_resp.text[:1000].replace(api_key,"[已隐藏]")
+        raise RuntimeError(f"热点新闻摘要生成失败（HTTP {summary_resp.status_code}）：{detail}")
+    try:
+        summary_obj=summary_resp.json()["choices"][0]["message"]["content"]
+        if isinstance(summary_obj,str):
+            summary_obj=json.loads(re.sub(r"^\\x60{3}(?:json)?\\s*|\\s*\\x60{3}$","",summary_obj.strip(),flags=re.I))
+        summary_rows=summary_obj.get("items",[]) if isinstance(summary_obj,dict) else []
+        summary_by_id={
+            str(row.get("id")):clean_title(row.get("description"))
+            for row in summary_rows if isinstance(row,dict)
+        }
+    except (ValueError,KeyError,IndexError,TypeError) as exc:
+        raise RuntimeError("热点新闻摘要结果不是有效 JSON，本次不生成日报，避免发布空泛描述。") from exc
+
+    generic_patterns=("相关讨论持续受到关注","围绕","成为关注焦点","引发网友热议","具体背景、后续进展")
+    for i,item in enumerate(curated):
+        description=summary_by_id.get(str(i+1),"")
+        if len(description)<20 or any(pattern in description for pattern in generic_patterns):
+            raise RuntimeError(f"第 {i+1} 条热点“{item['title']}”未生成有效新闻摘要；本次停止生成，避免发布模板化描述。")
+        item["description"]=description[:220]
 
     digest=[f"# 每日热点日报｜{date}","",
             f"> 更新时间：{data.get('update_time','未知')}（北京时间）",
