@@ -262,14 +262,76 @@ def main():
         raise RuntimeError("热点新闻摘要结果不是有效 JSON，本次不生成日报，避免发布空泛描述。") from exc
 
     generic_patterns=("相关讨论持续受到关注","围绕","成为关注焦点","引发网友热议","具体背景、后续进展","仍需结合权威信息进一步核实")
+
+    def valid_news_summary(item, description):
+        description=clean_title(description)
+        if len(description)<20 or any(pattern in description for pattern in generic_patterns):
+            return False
+        terms=[]
+        for source_title in [item.get("title","")]+item.get("evidence_titles",[]):
+            terms.extend(
+                term for term in re.findall(r"[\\u3400-\\u4dbf\\u4e00-\\u9fff]{2,}|[A-Za-z0-9]{2,}",source_title)
+                if len(term)>=2
+            )
+        return not terms or any(term in description for term in terms)
+
+    # 批量摘要偶尔会有个别条目退化成模板文案。仅对无效条目单独重试一次，
+    # 避免单条模型输出异常直接导致整份日报和文章失败。
+    invalid_items=[
+        (i,item) for i,item in enumerate(curated)
+        if not valid_news_summary(item,summary_by_id.get(str(i+1),""))
+    ]
+    if invalid_items:
+        retry_input=[
+            {"id":str(i+1),"title":item["title"],"related_headlines":item.get("evidence_titles",[])}
+            for i,item in invalid_items
+        ]
+        retry_prompt=f"""
+你是新闻编辑。请逐条把新闻标题改写成读者能直接看懂的事实摘要。
+每条写 35—75 个汉字，必须直接说明标题明确表达的主体、事件、数字或结果。
+禁止写“围绕……”“相关讨论受到关注”“引发热议”“具体情况仍需核实”等空泛句式。
+不得补充标题和关联标题没有提供的时间、原因、身份、地点、伤亡或后续进展。
+信息有限时，只概括已知事实，不要为了凑字数添加背景。
+每条摘要必须针对该条标题，不得使用相同模板。
+只返回 JSON：{{"items":[{{"id":"输入中的原 id","description":"具体摘要"}}]}}。
+
+待重新生成的条目：
+{json.dumps(retry_input,ensure_ascii=False)}
+"""
+        retry_resp=requests.post(base+"/chat/completions",
+          headers={"Authorization":"Bearer "+api_key,"Content-Type":"application/json"},
+          json={"model":model,"messages":[
+            {"role":"system","content":"你只输出具体、可核对的新闻事实概括，不写空话，不虚构事实。"},
+            {"role":"user","content":retry_prompt}
+          ],"temperature":0.1,"max_tokens":1800,"enable_thinking":False,
+          "response_format":{"type":"json_object"},"stream":False},timeout=90)
+        if retry_resp.ok:
+            try:
+                retry_obj=retry_resp.json()["choices"][0]["message"]["content"]
+                if isinstance(retry_obj,str):
+                    retry_obj=json.loads(re.sub(r"^\\x60{3}(?:json)?\\s*|\\s*\\x60{3}$","",retry_obj.strip(),flags=re.I))
+                retry_rows=retry_obj.get("items",[]) if isinstance(retry_obj,dict) else []
+                for row in retry_rows:
+                    if not isinstance(row,dict):
+                        continue
+                    row_id=str(row.get("id",""))
+                    description=clean_title(row.get("description"))
+                    index=int(row_id)-1 if row_id.isdigit() else -1
+                    if 0<=index<len(curated) and valid_news_summary(curated[index],description):
+                        summary_by_id[row_id]=description
+                        logging.info("第 %s 条热点摘要单条重试成功：%s",row_id,curated[index]["title"])
+            except (ValueError,KeyError,IndexError,TypeError) as exc:
+                logging.warning("个别热点摘要单条重试结果解析失败：%s",exc)
+        else:
+            logging.warning("个别热点摘要单条重试请求失败（HTTP %s）：%s",retry_resp.status_code,retry_resp.text[:500])
+
     for i,item in enumerate(curated):
         description=summary_by_id.get(str(i+1),"")
-        if len(description)<20 or any(pattern in description for pattern in generic_patterns):
-            raise RuntimeError(f"第 {i+1} 条热点“{item['title']}”未生成有效新闻摘要；本次停止生成，避免发布模板化描述。")
-        # 摘要必须包含对标题中具体主体/动作/结果的概括，不能只是“受到关注”等泛化评价。
-        title_terms=[x for x in re.findall(r"[\u3400-\u9fff]{2,}|[A-Za-z0-9]{2,}",item["title"]) if len(x)>=2]
-        if title_terms and not any(term in description for term in title_terms):
-            logging.warning("第 %s 条摘要未复用标题中的关键词，请人工留意：%s",i+1,item["title"])
+        if not valid_news_summary(item,description):
+            raise RuntimeError(
+                f"第 {i+1} 条热点“{item['title']}”批量摘要和单条重试均未生成有效新闻摘要；"
+                "为避免发布模板化内容，本次停止生成。请检查模型响应和该条热点标题。"
+            )
         item["description"]=description[:220]
 
     # 日报开头不再展示更新时间、精选数量或跨平台去重说明，直接进入新闻列表。
