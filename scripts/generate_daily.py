@@ -78,7 +78,7 @@ def main():
         source=(data.get("sources") or {}).get(key,{})
         if not isinstance(source,dict):
             continue
-        for item in source.get("items",[])[:25]:
+        for item in source.get("items",[])[:20]:
             if not isinstance(item,dict):
                 continue
             title=re.sub(r"\\s+"," ",str(item.get("title") or "")).strip()
