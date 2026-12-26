@@ -540,7 +540,7 @@ def main():
         if retry_title and retry_body:
             title,summary,body=retry_title,retry_summary,retry_body
             body_length=cjk_count(body)
-        if body_length<1600:
+        if body_length<=1000:
             raise RuntimeError(f"AI 正文仍然过短：{body_length} 个中文字符，要求超过 1000 个中文字符；本次不会覆盖已有文章，也不会进入推送步骤。")
     ART.mkdir(parents=True,exist_ok=True)
     md_path.write_text("# "+title+"\n\n> "+summary+"\n\n"+body+"\n",encoding="utf-8")
