@@ -3,7 +3,7 @@ name: Retry failed daily content runs
 on:
   workflow_run:
     workflows:
-      - Daily AI Content and WeChat Push
+      - Daily Content Generation
     types:
       - completed
 
@@ -22,11 +22,10 @@ jobs:
         with:
           script: |
             const run = context.payload.workflow_run;
-            // 首次执行 + 最多 4 次自动补跑。run_attempt 是当前失败的尝试次数。
-            const maxAttempts = 5;
+            const maxAttempts = 4;
 
             if (run.run_attempt >= maxAttempts) {
-              core.warning(`已达到最大执行次数 ${maxAttempts}，本次不再自动重试。run_id=${run.id}`);
+              core.warning(`已达到最大执行次数 ${maxAttempts}，不再自动重试。run_id=${run.id}`);
               return;
             }
 
@@ -37,56 +36,23 @@ jobs:
               per_page: 100
             });
 
-            const failedJobs = data.jobs.filter(job =>
-              ["failure", "timed_out", "startup_failure", "action_required"].includes(job.conclusion)
-            );
-            const failedSteps = data.jobs.flatMap(job =>
-              (job.steps || [])
-                .filter(step => ["failure", "timed_out"].includes(step.conclusion))
-                .map(step => ({ job: job.name, step: step.name, conclusion: step.conclusion }))
+            const failedJobs = (data.jobs || []).filter(job =>
+              ["failure", "timed_out", "startup_failure"].includes(job.conclusion)
             );
 
-            core.info("失败 Job：" + JSON.stringify(failedJobs.map(job => ({
-              name: job.name, conclusion: job.conclusion
-            }))));
-            core.info("失败步骤：" + JSON.stringify(failedSteps));
-
-            // rerun-failed-jobs 会重新执行整个失败 Job，而不只是失败步骤。
-            // 只要本次运行已经进入过微信草稿步骤（无论该步骤成功还是失败），
-            // 就不能重跑整个 Job，避免重复创建草稿或重复执行前序发送动作。
-            const draftStepName = "Sync daily digest and AI article to WeChat drafts";
-            const draftStepStarted = data.jobs.some(job =>
-              (job.steps || []).some(step =>
-                step.name === draftStepName && step.conclusion !== "skipped"
-              )
-            );
-
-            if (draftStepStarted) {
-              core.warning(
-                "本次运行已进入公众号草稿同步步骤。为避免重复创建草稿或重复执行前序发送动作，跳过整个 Job 的自动补跑。请先检查公众号草稿箱及 data/push 状态。"
-              );
+            if (!failedJobs.length) {
+              core.warning("未发现可重跑的失败 Job，跳过。");
               return;
             }
 
-            if (failedJobs.length === 0) {
-              core.warning("未识别到可安全重跑的失败 Job，跳过自动补跑。");
-              return;
-            }
-
-            // 递增等待，避免网络故障期间连续撞击 GitHub / Self-hosted Runner。
-            const delaySeconds = Math.min(30 * (2 ** (run.run_attempt - 1)), 240);
-            core.notice(
-              `第 ${run.run_attempt} 次执行失败（${failedJobs.map(j => j.conclusion).join(", ")}），${delaySeconds} 秒后重新唤起失败 Job；最多 ${maxAttempts} 次总尝试。`
-            );
+            const delaySeconds = Math.min(30 * (2 ** (run.run_attempt - 1)), 180);
+            core.notice(`每日内容任务第 ${run.run_attempt} 次执行失败，${delaySeconds} 秒后重试。`);
             await new Promise(resolve => setTimeout(resolve, delaySeconds * 1000));
 
-            await github.request(
-              "POST /repos/{owner}/{repo}/actions/runs/{run_id}/rerun-failed-jobs",
-              {
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                run_id: run.id
-              }
-            );
+            await github.rest.actions.reRunFailedJobs({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              run_id: run.id
+            });
 
-            core.notice(`已成功提交失败 Job 重跑请求。run_id=${run.id}`);
+            core.notice(`已提交失败 Job 重跑请求，run_id=${run.id}`);
