@@ -446,6 +446,8 @@ footer{color:#929aa5;font-size:13px;border-top:1px solid #edf0f3;margin-top:30px
  });
 })();
 </script></body></html>'''
+    # 每次重新生成时覆盖同一天的 HTML 文章页面。
+    html_path.write_text(page,encoding="utf-8")
 
     DAILY.parent.mkdir(parents=True,exist_ok=True)
     DAILY.write_text(json.dumps({"date":date,"generated_at":datetime.now(CST).isoformat(),"hot_update_time":data.get("update_time"),"digest_markdown":"\n".join(digest),"article":{"title":title,"summary":summary,"markdown":body,"markdown_path":"articles/"+date+".md","html_path":"articles/"+date+".html","url":url},"topic_count":len(curated),"digest_count":len(curated),"digest_items":[{"title":item["title"]} for item in curated]},ensure_ascii=False,indent=2),encoding="utf-8")
