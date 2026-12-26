@@ -2,7 +2,7 @@ name: Fetch Hot Search
 
 on:
   schedule:
-    # 每小时第 7、37 分钟执行，避开整点拥堵（UTC）
+    # 每小时第 7、37 分钟执行（UTC）
     - cron: '7,37 * * * *'
   workflow_dispatch:
 
@@ -16,9 +16,9 @@ concurrency:
 jobs:
   fetch:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-
+    timeout-minutes: 25
     steps:
+      # Checkout 阶段失败由 retry-failed.yml 统一重跑整个失败 Job。
       - name: Checkout
         uses: actions/checkout@v4
         with:
@@ -31,17 +31,37 @@ jobs:
           cache: pip
           cache-dependency-path: scripts/requirements.txt
 
-      - name: Install dependencies
-        run: python -m pip install --disable-pip-version-check --retries 3 --timeout 30 -r scripts/requirements.txt
+      - name: Install dependencies with retry
+        shell: bash
+        run: |
+          for attempt in 1 2 3; do
+            python -m pip install --disable-pip-version-check --retries 3 --timeout 30 -r scripts/requirements.txt && exit 0
+            echo "Dependency installation failed (${attempt}/3)."
+            sleep $((attempt * 15))
+          done
+          exit 1
 
-      - name: Fetch Hot Search
+      - name: Fetch Hot Search with retry
+        timeout-minutes: 12
         env:
           HOT_TOP_N: '20'
           HOT_ENABLE_FALLBACK: 'true'
           HOT_API_BASE: ${{ secrets.HOT_API_BASE }}
           SERVERCHAN_SENDKEY: ${{ secrets.SERVERCHAN_SENDKEY }}
           PYTHONUTF8: '1'
-        run: python scripts/fetch_hot.py
+        shell: bash
+        run: |
+          for attempt in 1 2 3; do
+            echo "Hot search collection attempt ${attempt}/3"
+            if python scripts/fetch_hot.py; then
+              exit 0
+            fi
+            if [ "${attempt}" -lt 3 ]; then
+              sleep $((attempt * 20))
+            fi
+          done
+          echo "::error::Hot search collection failed after 3 attempts."
+          exit 1
 
       - name: Commit hot search data
         uses: stefanzweifel/git-auto-commit-action@v5
@@ -52,7 +72,7 @@ jobs:
           commit_user_email: 41898282+github-actions[bot]@users.noreply.github.com
 
       - name: Wait for GitHub Pages and send success notification
-        timeout-minutes: 6
+        timeout-minutes: 8
         env:
           SERVERCHAN_SENDKEY: ${{ secrets.SERVERCHAN_SENDKEY }}
         run: python scripts/notify_success.py --task hot
