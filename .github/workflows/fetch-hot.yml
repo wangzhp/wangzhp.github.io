@@ -10,8 +10,11 @@ permissions:
   contents: write
 
 concurrency:
-  group: fetch-hot-search
+  # 两个工作流都会向 main 写入文件，必须共享同一个仓库写锁。
+  # queue: max 防止高频热搜任务把待执行的日报任务挤掉。
+  group: repository-main-write
   cancel-in-progress: false
+  queue: max
 
 jobs:
   fetch:
