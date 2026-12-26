@@ -33,13 +33,13 @@
 3. 确认微信推送通道已启用。
 4. 将密钥保存为 SERVERCHAN_SENDKEY。
 
-### 阿里云百炼 Qwen4-Max
+### 阿里云百炼 Qwen3-VL-Plus
 
 1. 在阿里云百炼控制台对应地域创建 API Key。
 2. 在 GitHub Secrets 中新增 `DASHSCOPE_API_KEY`，值为百炼 API Key。
-3. 默认模型为 `qwen4-max`，默认接口地址为 `https://dashscope.aliyuncs.com/compatible-mode/v1`（北京地域）。
+3. 默认模型为 `qwen3-vl-plus`，使用百炼 OpenAI 兼容接口 `https://dashscope.aliyuncs.com/compatible-mode/v1`（北京地域）。该模型支持文本、图像和视频输入；当前日报生成流程发送文本消息，继续使用 Chat Completions 兼容接口。
 4. 如果 API Key 属于其他地域，请在 GitHub 仓库 Settings -> Secrets and variables -> Actions -> Variables 中新增 Repository variable：`DASHSCOPE_BASE_URL`，值填写该地域控制台提供的 OpenAI 兼容接口 Base URL。API Key 和 Base URL 必须属于同一地域。
-5. 在百炼控制台确认 qwen4-max 免费额度可用，并按需开启“免费额度用完即停”。
+5. 在百炼控制台确认 qwen3-vl-plus 已开通且当前地域有可用额度。注意：免费额度与地域、开通时间及有效期有关；切换模型不代表一定获得新的免费额度，HTTP 403 且错误码为 `insufficient_quota` 时需要检查额度或付费设置。
 
 不要把密钥写进代码、提交到仓库或发到公开 Issue。原来的 `DEEPSEEK_API_KEY` 不再被此工作流使用，可在确认迁移成功后自行删除。
 
