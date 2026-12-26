@@ -89,14 +89,21 @@ def main():
         )
         total = len(hot.get("sources") or {})
         link = SITE + "/"
-        send(
-            sendkey,
-            "热搜榜更新成功",
-            "全网热搜榜已更新。\n\n"
+        failed_names = [
+            str(value.get("name") or key)
+            for key, value in (hot.get("status") or {}).items()
+            if isinstance(value, dict) and value.get("status") != "success"
+        ]
+        title = "热搜榜更新成功" if success_count == total else "热搜榜更新完成（部分平台异常）"
+        details = (
+            "全网热搜榜数据已更新。\n\n"
             f"更新时间：{updated}\n"
-            f"本次成功采集平台：{success_count}/{total}\n\n"
-            f"[打开热搜榜首页]({link})"
+            f"本次成功采集平台：{success_count}/{total}\n"
         )
+        if failed_names:
+            details += "异常平台：" + "、".join(failed_names) + "\n"
+        details += f"\n[打开热搜榜首页]({link})"
+        send(sendkey, title, details)
         return
 
     daily = load_json(ROOT / "data" / "daily.json")
