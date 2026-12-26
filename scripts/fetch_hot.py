@@ -565,8 +565,30 @@ def fetch_thepaper():
 
 
 def fetch_36kr():
-    # 使用 36 氪快讯源，避开近期人气榜接口的验证码反爬问题。
-    return fetch_newsnow("36kr-quick", "36氪")
+    """
+    36氪数据源 ID 在不同 NewsNow 部署版本中可能不一致。
+    优先尝试快讯源，若服务端明确返回 Invalid source id，则自动回退
+    到 36kr 主源和人气榜源，避免单个源 ID 不兼容导致整个热搜任务失败。
+    """
+    source_ids = ("36kr-quick", "36kr", "36kr-renqi")
+    errors = []
+
+    for source_id in source_ids:
+        try:
+            items = fetch_newsnow(source_id, "36氪")
+            if source_id != source_ids[0]:
+                logging.info("[36氪] 已自动切换到可用 NewsNow 数据源：%s", source_id)
+            return items
+        except RuntimeError as exc:
+            message = str(exc)
+            if "Invalid source id" not in message:
+                raise
+            errors.append(f"{source_id}: {message}")
+            logging.warning("[36氪] NewsNow 数据源 %s 不受当前服务支持，尝试备用源", source_id)
+
+    raise RuntimeError(
+        "36氪所有备用 NewsNow 数据源均不可用：" + " | ".join(errors)
+    )
 
 
 def fetch_wallstreetcn():
