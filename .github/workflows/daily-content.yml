@@ -1,4 +1,4 @@
-name: Daily AI Content and WeChat Push
+name: Daily Content Generation
 
 on:
   schedule:
@@ -10,76 +10,35 @@ permissions:
   contents: write
 
 concurrency:
-  group: daily-ai-content
+  group: daily-content-generation
   cancel-in-progress: false
 
 jobs:
   daily:
-    # Use the Windows computer registered as a repository self-hosted runner.
-    runs-on: [self-hosted, Windows, X64]
-    timeout-minutes: 90
-    env:
-      PYTHON: 'G:\Python311\python.exe'
-      PYTHONUTF8: '1'
-      PYTHONIOENCODING: 'utf-8'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
       - name: Checkout
-        id: checkout
         uses: actions/checkout@v4
         with:
-          clean: true
-          persist-credentials: true
+          fetch-depth: 1
 
-      - name: Check Windows runner environment
-        shell: powershell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File {0}
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: scripts/requirements.txt
+
+      - name: Install dependencies with retry
+        shell: bash
         run: |
-          $OutputEncoding = New-Object System.Text.UTF8Encoding($false)
-          [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
-          [Console]::InputEncoding = New-Object System.Text.UTF8Encoding($false)
-          $ErrorActionPreference = "Stop"
-          if (-not (Test-Path $env:PYTHON)) { throw "Python executable not found at $env:PYTHON. Check the runner's G: drive and Python installation." }
-          & $env:PYTHON --version
-          if ($LASTEXITCODE -ne 0) { throw "Local Python 3.11 is not available." }
-          git --version
-          if ($LASTEXITCODE -ne 0) { throw "Git is not available." }
-          Write-Host "Runner outbound IPv4:"
-          curl.exe -4 --max-time 15 --fail --silent --show-error https://checkip.amazonaws.com
-          if ($LASTEXITCODE -ne 0) { throw "Could not determine runner outbound IPv4." }
-
-      - name: Install dependencies
-        timeout-minutes: 20
-        shell: powershell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File {0}
-        run: |
-          $OutputEncoding = New-Object System.Text.UTF8Encoding($false)
-          [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
-          [Console]::InputEncoding = New-Object System.Text.UTF8Encoding($false)
-          $ErrorActionPreference = "Stop"
-
-          function Invoke-WithRetry {
-            param(
-              [scriptblock]$Action,
-              [int]$MaxAttempts = 3,
-              [int]$DelaySeconds = 20,
-              [string]$TaskName = "Install requirements"
-            )
-            for ($attempt = 1; $attempt -le $MaxAttempts; $attempt++) {
-              Write-Host "$TaskName - attempt $attempt/$MaxAttempts"
-              & $Action
-              $exitCode = $LASTEXITCODE
-              if ($exitCode -eq 0) {
-                Write-Host "$TaskName succeeded"
-                return
-              }
-              if ($attempt -lt $MaxAttempts) {
-                Write-Warning "$TaskName failed with exit code $exitCode; retrying in $DelaySeconds seconds"
-                Start-Sleep -Seconds ([int]($DelaySeconds * [Math]::Pow(2, $attempt - 1)))
-              }
-            }
-            throw "$TaskName failed after $MaxAttempts attempts; exit code $exitCode"
-          }
-
-          Invoke-WithRetry -TaskName "Upgrade pip" -MaxAttempts 3 -DelaySeconds 15 -Action { & $env:PYTHON -m pip install --upgrade pip }
-          Invoke-WithRetry -TaskName "Install requirements" -MaxAttempts 3 -DelaySeconds 20 -Action { & $env:PYTHON -m pip install -r scripts/requirements.txt }
+          for attempt in 1 2 3; do
+            python -m pip install --disable-pip-version-check --retries 3 --timeout 30 -r scripts/requirements.txt && exit 0
+            echo "Dependency installation failed ($attempt/3)."
+            sleep $((attempt * 15))
+          done
+          exit 1
 
       - name: Generate daily digest and AI article
         timeout-minutes: 40
@@ -87,180 +46,26 @@ jobs:
           DASHSCOPE_API_KEY: ${{ secrets.DASHSCOPE_API_KEY }}
           DASHSCOPE_BASE_URL: ${{ vars.DASHSCOPE_BASE_URL }}
           DASHSCOPE_MODEL: qwen4-max
-        shell: powershell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File {0}
+          PYTHONUTF8: '1'
+        shell: bash
         run: |
-          $OutputEncoding = New-Object System.Text.UTF8Encoding($false)
-          [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
-          [Console]::InputEncoding = New-Object System.Text.UTF8Encoding($false)
+          for attempt in 1 2; do
+            python scripts/generate_daily.py && exit 0
+            echo "Daily content generation failed ($attempt/2)."
+            sleep $((attempt * 30))
+          done
+          exit 1
 
-          function Invoke-WithRetry {
-            param(
-              [scriptblock]$Action,
-              [int]$MaxAttempts = 3,
-              [int]$DelaySeconds = 20,
-              [string]$TaskName = "Install requirements"
-            )
-            for ($attempt = 1; $attempt -le $MaxAttempts; $attempt++) {
-              Write-Host "$TaskName - attempt $attempt/$MaxAttempts"
-              & $Action
-              $exitCode = $LASTEXITCODE
-              if ($exitCode -eq 0) {
-                Write-Host "$TaskName succeeded"
-                return
-              }
-              if ($attempt -lt $MaxAttempts) {
-                Write-Warning "$TaskName failed with exit code $exitCode; retrying in $DelaySeconds seconds"
-                Start-Sleep -Seconds ([int]($DelaySeconds * [Math]::Pow(2, $attempt - 1)))
-              }
-            }
-            throw "$TaskName failed after $MaxAttempts attempts; exit code $exitCode"
-          }
+      - name: Commit generated daily content
+        uses: stefanzweifel/git-auto-commit-action@v5
+        with:
+          commit_message: "content: publish daily digest and AI article"
+          file_pattern: data/daily.json data/archive.json articles/*.md articles/*.html
+          commit_user_name: github-actions[bot]
+          commit_user_email: 41898282+github-actions[bot]@users.noreply.github.com
 
-          Invoke-WithRetry -TaskName "Generate daily content" -MaxAttempts 2 -DelaySeconds 30 -Action { & $env:PYTHON scripts/generate_daily.py }
-
-      - name: Commit generated article before sending
-        shell: powershell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File {0}
-        run: |
-          $OutputEncoding = New-Object System.Text.UTF8Encoding($false)
-          [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
-          [Console]::InputEncoding = New-Object System.Text.UTF8Encoding($false)
-          $ErrorActionPreference = "Stop"
-          function Invoke-WithRetry {
-            param([scriptblock]$Action, [int]$MaxAttempts = 5, [int]$DelaySeconds = 20, [string]$TaskName = "Git push")
-            for ($attempt = 1; $attempt -le $MaxAttempts; $attempt++) {
-              Write-Host "$TaskName - attempt $attempt/$MaxAttempts"
-              & $Action
-              $exitCode = $LASTEXITCODE
-              if ($exitCode -eq 0) { Write-Host "$TaskName succeeded"; return }
-              if ($attempt -lt $MaxAttempts) {
-                Write-Warning "$TaskName failed with exit code $exitCode; retrying in $DelaySeconds seconds"
-                Start-Sleep -Seconds ([int]($DelaySeconds * [Math]::Pow(2, $attempt - 1)))
-              }
-            }
-            throw "$TaskName failed after $MaxAttempts attempts; exit code $exitCode"
-          }
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-
-          git add -A -- data/daily.json data/archive.json "articles/*.md" "articles/*.html"
-          if ($LASTEXITCODE -ne 0) { throw "Git add generated content failed." }
-
-          git diff --cached --quiet
-          $diffExit = $LASTEXITCODE
-
-          if ($diffExit -eq 1) {
-            git commit -m "content: publish daily AI article"
-            if ($LASTEXITCODE -ne 0) { throw "Git commit failed." }
-
-            Invoke-WithRetry -TaskName "Push to GitHub" -MaxAttempts 5 -DelaySeconds 20 -Action { git -c http.version=HTTP/1.1 -c http.lowSpeedLimit=0 push }
-
-            Write-Host "Generated content committed and pushed."
-          }
-          elseif ($diffExit -eq 0) {
-            Write-Host "No generated content changes to commit."
-          }
-          else {
-            throw ("Git diff failed with exit code " + $diffExit + ".")
-          }
-
-      - name: Send two WeChat messages
-        timeout-minutes: 10
+      - name: Wait for GitHub Pages and send success notifications
+        timeout-minutes: 8
         env:
           SERVERCHAN_SENDKEY: ${{ secrets.SERVERCHAN_SENDKEY }}
-        shell: powershell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File {0}
-        run: |
-          $OutputEncoding = New-Object System.Text.UTF8Encoding($false)
-          [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
-          [Console]::InputEncoding = New-Object System.Text.UTF8Encoding($false)
-
-          function Invoke-WithRetry {
-            param(
-              [scriptblock]$Action,
-              [int]$MaxAttempts = 3,
-              [int]$DelaySeconds = 20,
-              [string]$TaskName = "Install requirements"
-            )
-            for ($attempt = 1; $attempt -le $MaxAttempts; $attempt++) {
-              Write-Host "$TaskName - attempt $attempt/$MaxAttempts"
-              & $Action
-              $exitCode = $LASTEXITCODE
-              if ($exitCode -eq 0) {
-                Write-Host "$TaskName succeeded"
-                return
-              }
-              if ($attempt -lt $MaxAttempts) {
-                Write-Warning "$TaskName failed with exit code $exitCode; retrying in $DelaySeconds seconds"
-                Start-Sleep -Seconds ([int]($DelaySeconds * [Math]::Pow(2, $attempt - 1)))
-              }
-            }
-            throw "$TaskName failed after $MaxAttempts attempts; exit code $exitCode"
-          }
-
-          Invoke-WithRetry -TaskName "Send ServerChan notifications" -MaxAttempts 2 -DelaySeconds 20 -Action { & $env:PYTHON scripts/send_daily.py }
-
-      - name: Sync daily digest and AI article to WeChat drafts
-        timeout-minutes: 20
-        env:
-          WECHAT_APPID: ${{ secrets.WECHAT_APPID }}
-          WECHAT_APPSECRET: ${{ secrets.WECHAT_APPSECRET }}
-          WECHAT_AUTHOR: 热点君
-        shell: powershell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File {0}
-        run: |
-          $OutputEncoding = New-Object System.Text.UTF8Encoding($false)
-          [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
-          [Console]::InputEncoding = New-Object System.Text.UTF8Encoding($false)
-          & $env:PYTHON scripts/wechat_draft.py
-          if ($LASTEXITCODE -ne 0) { throw "WeChat draft synchronization failed." }
-
-      - name: Save push status even if one message failed
-        if: always() && steps.checkout.outcome == 'success'
-        shell: powershell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File {0}
-        run: |
-          $OutputEncoding = New-Object System.Text.UTF8Encoding($false)
-          [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
-          [Console]::InputEncoding = New-Object System.Text.UTF8Encoding($false)
-          $ErrorActionPreference = "Stop"
-          function Invoke-WithRetry {
-            param([scriptblock]$Action, [int]$MaxAttempts = 5, [int]$DelaySeconds = 20, [string]$TaskName = "Git push")
-            for ($attempt = 1; $attempt -le $MaxAttempts; $attempt++) {
-              Write-Host "$TaskName - attempt $attempt/$MaxAttempts"
-              & $Action
-              $exitCode = $LASTEXITCODE
-              if ($exitCode -eq 0) { Write-Host "$TaskName succeeded"; return }
-              if ($attempt -lt $MaxAttempts) {
-                Write-Warning "$TaskName failed with exit code $exitCode; retrying in $DelaySeconds seconds"
-                Start-Sleep -Seconds ([int]($DelaySeconds * [Math]::Pow(2, $attempt - 1)))
-              }
-            }
-            throw "$TaskName failed after $MaxAttempts attempts; exit code $exitCode"
-          }
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-
-          if (Test-Path "data/push") {
-            git add -A -- data/push/
-            if ($LASTEXITCODE -ne 0) { throw "Git add push status failed." }
-          }
-
-          if (Test-Path "data/wechat_media.json") {
-            git add -A -- data/wechat_media.json
-            if ($LASTEXITCODE -ne 0) { throw "Git add WeChat media cache failed." }
-          }
-
-          git diff --cached --quiet
-          $diffExit = $LASTEXITCODE
-
-          if ($diffExit -eq 1) {
-            git commit -m "chore: record daily WeChat push status"
-            if ($LASTEXITCODE -ne 0) { throw "Push status commit failed." }
-
-            Invoke-WithRetry -TaskName "Push to GitHub" -MaxAttempts 5 -DelaySeconds 20 -Action { git -c http.version=HTTP/1.1 -c http.lowSpeedLimit=0 push }
-
-            Write-Host "WeChat push status committed and pushed."
-          }
-          elseif ($diffExit -eq 0) {
-            Write-Host "No push status changes to commit."
-          }
-          else {
-            throw ("Git diff failed with exit code " + $diffExit + ".")
-          }
+        run: python scripts/notify_success.py --task daily
