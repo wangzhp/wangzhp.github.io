@@ -16,21 +16,23 @@ concurrency:
 jobs:
   fetch:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 15
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
 
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+          cache: pip
+          cache-dependency-path: scripts/requirements.txt
 
       - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install -r scripts/requirements.txt
+        run: python -m pip install --disable-pip-version-check --retries 3 --timeout 30 -r scripts/requirements.txt
 
       - name: Fetch Hot Search
         env:
@@ -38,10 +40,19 @@ jobs:
           HOT_ENABLE_FALLBACK: 'true'
           HOT_API_BASE: ${{ secrets.HOT_API_BASE }}
           SERVERCHAN_SENDKEY: ${{ secrets.SERVERCHAN_SENDKEY }}
+          PYTHONUTF8: '1'
         run: python scripts/fetch_hot.py
 
-      - name: Commit and Push
+      - name: Commit hot search data
         uses: stefanzweifel/git-auto-commit-action@v5
         with:
           commit_message: "auto: update hot search data"
           file_pattern: data/hot.json
+          commit_user_name: github-actions[bot]
+          commit_user_email: 41898282+github-actions[bot]@users.noreply.github.com
+
+      - name: Wait for GitHub Pages and send success notification
+        timeout-minutes: 6
+        env:
+          SERVERCHAN_SENDKEY: ${{ secrets.SERVERCHAN_SENDKEY }}
+        run: python scripts/notify_success.py --task hot
