@@ -125,25 +125,29 @@ def main():
 候选新闻：
 {digest_candidates}
 """
-    digest_resp=post_with_connect_retry(base+"/chat/completions",
-      headers={"Authorization":"Bearer "+api_key,"Content-Type":"application/json"},
-      json={"model":model,"messages":[
-        {"role":"system","content":"你是严谨的中文新闻编辑，擅长跨来源事件聚类、去重和新闻价值排序。"},
-        {"role":"user","content":digest_prompt}
-      ],"temperature":0.25,"max_tokens":5000,"enable_thinking":False,
-      "response_format":{"type":"json_object"},"stream":False},timeout=150)
-    if not digest_resp.ok:
-        detail=digest_resp.text[:1000].replace(api_key,"[已隐藏]")
-        raise RuntimeError(f"每日热点筛选请求失败（HTTP {digest_resp.status_code}）：{detail}")
+    digest_items=[]
     try:
+        digest_resp=post_with_connect_retry(base+"/chat/completions",
+          headers={"Authorization":"Bearer "+api_key,"Content-Type":"application/json"},
+          json={"model":model,"messages":[
+            {"role":"system","content":"你是严谨的中文新闻编辑，擅长跨来源事件聚类、去重和新闻价值排序。"},
+            {"role":"user","content":digest_prompt}
+          ],"temperature":0.25,"max_tokens":5000,"enable_thinking":False,
+          "response_format":{"type":"json_object"},"stream":False},timeout=150)
+        if not digest_resp.ok:
+            raise RuntimeError(f"HTTP {digest_resp.status_code}: {digest_resp.text[:500]}")
         digest_obj=digest_resp.json()["choices"][0]["message"]["content"]
         if isinstance(digest_obj,str):
             digest_obj=json.loads(re.sub(r"^\x60{3}(?:json)?\s*|\s*\x60{3}$","",digest_obj.strip(),flags=re.I))
         if isinstance(digest_obj,list):
             digest_obj=next((x for x in digest_obj if isinstance(x,dict) and "items" in x),{})
         digest_items=digest_obj.get("items",[]) if isinstance(digest_obj,dict) else []
-    except (ValueError,KeyError,IndexError,TypeError) as exc:
-        raise RuntimeError("每日热点筛选结果不是有效 JSON，本次不生成日报。") from exc
+        if not isinstance(digest_items,list):
+            digest_items=[]
+    except (requests.RequestException,RuntimeError,ValueError,KeyError,IndexError,TypeError) as exc:
+        # 初筛模型异常不终止流程，后续按平台热度/排名从原始候选中兜底筛选。
+        logging.warning("AI 热点初筛失败，忽略本次初筛结果并使用原始候选排序：%s",exc)
+        digest_items=[]
 
     candidate_by_id={item["id"]:item for item in candidates}
     curated=[]
@@ -242,8 +246,9 @@ def main():
         # 先保留空描述，待最终入选名单确定后统一生成新闻摘要，避免模板化兜底文案。
         add_curated(title,"",[candidate])
 
-    if len(curated)<10:
-        raise RuntimeError(f"跨平台去重后仅有 {len(curated)} 条有效热点候选，至少需要 10 条；请检查采集数据是否完整。")
+    if not curated:
+        raise RuntimeError("原始候选经过去重和过滤后没有可用热点，无法生成日报。")
+    logging.info("热点初筛完成：保留 %s 条，后续逐条校验摘要；目标最多 15 条",len(curated))
 
     # 对最终入选热点统一生成新闻事实摘要，避免模型初筛漏项或兜底文案造成描述千篇一律。
     # 输入包含同一事件在不同平台的原始标题；只允许概括标题明确支持的信息，不得补造细节。
@@ -269,17 +274,17 @@ def main():
 新闻素材：
 {json.dumps(summary_input,ensure_ascii=False)}
 """
-    summary_resp=post_with_connect_retry(base+"/chat/completions",
-      headers={"Authorization":"Bearer "+api_key,"Content-Type":"application/json"},
-      json={"model":model,"messages":[
-        {"role":"system","content":"你是严谨的新闻编辑，只写有事实依据的新闻概括，拒绝空泛套话和虚构细节。"},
-        {"role":"user","content":summary_prompt}
-      ],"temperature":0.2,"max_tokens":3500,"enable_thinking":False,
-      "response_format":{"type":"json_object"},"stream":False},timeout=120)
-    if not summary_resp.ok:
-        detail=summary_resp.text[:1000].replace(api_key,"[已隐藏]")
-        raise RuntimeError(f"热点新闻摘要生成失败（HTTP {summary_resp.status_code}）：{detail}")
+    summary_by_id={}
     try:
+        summary_resp=post_with_connect_retry(base+"/chat/completions",
+          headers={"Authorization":"Bearer "+api_key,"Content-Type":"application/json"},
+          json={"model":model,"messages":[
+            {"role":"system","content":"你是严谨的新闻编辑，只写有事实依据的新闻概括，拒绝空泛套话和虚构细节。"},
+            {"role":"user","content":summary_prompt}
+          ],"temperature":0.2,"max_tokens":3500,"enable_thinking":False,
+          "response_format":{"type":"json_object"},"stream":False},timeout=120)
+        if not summary_resp.ok:
+            raise RuntimeError(f"HTTP {summary_resp.status_code}: {summary_resp.text[:500]}")
         summary_obj=summary_resp.json()["choices"][0]["message"]["content"]
         if isinstance(summary_obj,str):
             summary_obj=json.loads(re.sub(r"^\x60{3}(?:json)?\s*|\s*\x60{3}$","",summary_obj.strip(),flags=re.I))
@@ -288,8 +293,10 @@ def main():
             str(row.get("id")):clean_title(row.get("description"))
             for row in summary_rows if isinstance(row,dict)
         }
-    except (ValueError,KeyError,IndexError,TypeError) as exc:
-        raise RuntimeError("热点新闻摘要结果不是有效 JSON，本次不生成日报，避免发布空泛描述。") from exc
+    except (requests.RequestException,RuntimeError,ValueError,KeyError,IndexError,TypeError) as exc:
+        # 批量摘要接口失败时，进入单条重试流程；失败条目稍后单独剔除。
+        logging.warning("热点批量摘要失败，转入单条补救：%s",exc)
+        summary_by_id={}
 
     generic_patterns=("相关讨论持续受到关注","围绕","成为关注焦点","引发网友热议","具体背景、后续进展","仍需结合权威信息进一步核实")
 
@@ -355,14 +362,22 @@ def main():
         else:
             logging.warning("个别热点摘要单条重试请求失败（HTTP %s）：%s",retry_resp.status_code,retry_resp.text[:500])
 
+    # 单条摘要仍无效的热点直接丢弃，不让一条坏数据拖垮整份日报。
+    valid_curated=[]
+    dropped_titles=[]
     for i,item in enumerate(curated):
         description=summary_by_id.get(str(i+1),"")
         if not valid_news_summary(item,description):
-            raise RuntimeError(
-                f"第 {i+1} 条热点“{item['title']}”批量摘要和单条重试均未生成有效新闻摘要；"
-                "为避免发布模板化内容，本次停止生成。请检查模型响应和该条热点标题。"
-            )
+            dropped_titles.append(item["title"])
+            logging.warning("丢弃摘要生成失败/不合格的热点：%s",item["title"])
+            continue
         item["description"]=description[:220]
+        valid_curated.append(item)
+
+    curated=valid_curated
+    if not curated:
+        raise RuntimeError("所有热点摘要均生成失败或未通过质量校验，无法生成有内容的日报。")
+    logging.info("热点摘要校验完成：成功 %s 条，丢弃 %s 条",len(curated),len(dropped_titles))
 
     # 日报开头不再展示更新时间、精选数量或跨平台去重说明，直接进入新闻列表。
     digest=[f"# 每日热点日报｜{date}",""]
