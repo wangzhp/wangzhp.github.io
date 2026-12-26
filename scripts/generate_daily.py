@@ -524,8 +524,46 @@ def main():
         if in_list: out.append("</ul>")
         return "\n".join(out)
     url="https://wangzhp.github.io/articles/"+date+".html"
-    page='<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+escape(title)+'</title><style>body{max-width:820px;margin:36px auto;padding:0 18px;font:17px/1.9 system-ui,"Microsoft YaHei",sans-serif;color:#252a32;background:#f7f8fa}main{background:#fff;padding:28px;border-radius:14px}blockquote{color:#687080;border-left:4px solid #ff7548;padding-left:14px}</style></head><body><main><p><a href="/">← 返回每日热搜榜</a></p><h1>'+escape(title)+'</h1><blockquote>'+escape(summary)+'</blockquote>'+render(body)+'<hr><p>本文由 AI 辅助生成，依据公开热榜进行观察；发布前请人工核实事实。</p></main></body></html>'
-    html_path.write_text(page,encoding="utf-8")
+    page='''<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#f7f8fa"><title>'''+escape(title)+'''</title>
+<style>
+*{box-sizing:border-box}body{max-width:860px;margin:32px auto;padding:0 16px;font:17px/1.95 system-ui,"Microsoft YaHei",sans-serif;color:#252a32;background:#f7f8fa}
+main{background:#fff;padding:clamp(20px,5vw,38px);border-radius:16px;box-shadow:0 8px 30px rgba(30,45,65,.05)}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:22px}
+a{color:#df7043;text-decoration:none}.copy-btn{border:0;border-radius:9px;background:#ef7545;color:#fff;padding:10px 16px;font-size:14px;font-weight:700;cursor:pointer}
+.copy-btn:disabled{opacity:.7}h1{font-size:clamp(25px,5vw,34px);line-height:1.45;margin:8px 0 18px}
+.summary{color:#687080;border-left:4px solid #ff7548;padding:10px 16px;background:#fff8f4;margin:0 0 25px}
+article h2{font-size:22px;margin:30px 0 12px;line-height:1.5}article h3{font-size:19px;margin:25px 0 10px}article p{margin:0 0 17px}article ul{padding-left:24px}
+footer{color:#929aa5;font-size:13px;border-top:1px solid #edf0f3;margin-top:30px;padding-top:18px}
+@media(max-width:600px){body{margin:12px auto}main{padding:20px 16px}}
+</style></head><body><main>
+<div class="top"><a href="/">← 返回每日热搜榜</a><button class="copy-btn" id="copyArticle" type="button">一键复制全文</button></div>
+<h1>'''+escape(title)+'''</h1><div class="summary">'''+escape(summary)+'''</div>
+<article id="articleContent">'''+render(body)+'''</article>
+<footer>本文由 AI 辅助生成，发布前请核实事实与相关信息。</footer>
+</main>
+<script>
+(function(){
+ const button=document.getElementById('copyArticle');
+ const title='''+json.dumps(title,ensure_ascii=False)+''';
+ const summary='''+json.dumps(summary,ensure_ascii=False)+''';
+ const body='''+json.dumps(body,ensure_ascii=False)+''';
+ const text='# '+title+'\\n\\n> '+summary+'\\n\\n'+body;
+ button.addEventListener('click',async function(){
+  try{
+   if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(text);}
+   else{
+    const area=document.createElement('textarea');area.value=text;area.style.position='fixed';area.style.opacity='0';
+    document.body.appendChild(area);area.select();const ok=document.execCommand('copy');area.remove();
+    if(!ok)throw new Error('copy failed');
+   }
+   button.textContent='已复制全文 ✓';setTimeout(()=>button.textContent='一键复制全文',2200);
+  }catch(error){button.textContent='复制失败，请手动选择正文';setTimeout(()=>button.textContent='一键复制全文',2600);}
+ });
+})();
+</script></body></html>'''
+
     DAILY.parent.mkdir(parents=True,exist_ok=True)
     DAILY.write_text(json.dumps({"date":date,"generated_at":datetime.now(CST).isoformat(),"hot_update_time":data.get("update_time"),"digest_markdown":"\n".join(digest),"article":{"title":title,"summary":summary,"markdown":body,"markdown_path":"articles/"+date+".md","html_path":"articles/"+date+".html","url":url},"topic_count":len(curated),"digest_count":len(curated),"digest_items":curated},ensure_ascii=False,indent=2),encoding="utf-8")
     # 更新每日内容归档：保留历史日期，按日期去重并倒序排列
