@@ -53,13 +53,9 @@ def main():
             old_items=old_daily.get("digest_items") or []
             generic_markers=("相关讨论持续受到关注","围绕“","具体背景、后续进展及实际影响仍需结合权威信息进一步核实","今日精选","更新时间：")
             digest_is_valid=(
-                len(old_items)>=10
-                and all(
-                    isinstance(x,dict)
-                    and len(str(x.get("description") or "").strip())>=20
-                    and not any(marker in str(x.get("description") or "") for marker in generic_markers)
-                    for x in old_items
-                )
+                1 <= len(old_items) <= 20
+                and all(isinstance(x,dict) and bool(str(x.get("title") or "").strip()) for x in old_items)
+                and not re.search(r"\]\(https?://",old_digest)
                 and not any(marker in old_digest for marker in generic_markers)
             )
             if old_length>1000 and digest_is_valid:
@@ -108,20 +104,20 @@ def main():
     base=(os.getenv("DASHSCOPE_BASE_URL","").strip() or "https://dashscope.aliyuncs.com/compatible-mode/v1").rstrip("/")
     model=os.getenv("DASHSCOPE_MODEL","qwen3-vl-plus")
 
-    # 由模型跨平台合并同一事件、筛选最值得关注的约 15 条新闻，并为每条撰写简短描述。
+    # 由模型跨平台合并同一事件，筛选最值得关注的 20 条热点；日报仅展示标题。
     digest_candidates=json.dumps(candidates[:90],ensure_ascii=False)
     digest_prompt=f"""
 你是中文新闻编辑。请从不同平台采集的候选新闻中，编辑一份面向普通读者的每日热点日报。
 必须跨平台综合筛选，不得按应用/平台分组罗列。知乎数据已由程序排除，不得补入知乎问题。
 
 编辑规则：
-1. 最终输出 15 条左右，目标 15 条；如果候选中确实不足 15 条有新闻价值的独立事件，可以输出 12—14 条，不得编造凑数。
+1. 最终目标输出 20 条独立热点；如果候选中确实不足 20 条有新闻价值的独立事件，可以按实际数量输出，不得编造凑数。
 2. 对同一新闻事件、同一人物事件、同一政策/产品发布的不同标题进行语义去重。跨平台重复只保留一条，source_ids 可包含多个候选 id。
 3. 按综合新闻价值排序：公共影响、时效性、社会关注度、跨平台出现情况优先；兼顾社会民生、国内外时事、财经科技、文娱体育等，但不要为类别配额牺牲新闻价值。
 4. 排除纯粹的知乎式提问、主观求看法、无事实内容的灌水话题、营销软文、纯粉圈应援和明显重复/低价值标题。其他平台如果只是提问句且没有明确新闻事件，也排除。
-5. 每条输出一个准确、清晰的新闻标题，以及 45—90 个汉字的简要描述，说明事件核心和关注点。描述必须严格依据候选标题，不得补充未提供的时间、地点、人物身份、数字、进展、原因或结论；信息不足时使用审慎表述。
+5. 每条只输出一个准确、清晰的新闻标题，不生成简要描述，不附加新闻链接。
 6. 不要提及平台名称、热搜、榜单、排名或采集过程；不要添加点评、评论或预测。
-7. 只返回 JSON 对象：{{"items":[{{"title":"新闻标题","description":"简要描述","source_ids":["候选id"]}}]}}。source_ids 必须来自输入候选，且每条至少一个。
+7. 只返回 JSON 对象：{{"items":[{{"title":"新闻标题","source_ids":["候选id"]}}]}}。source_ids 必须来自输入候选，且每条至少一个。
 
 日期：{date}
 候选新闻：
@@ -195,6 +191,8 @@ def main():
 
     # 优先采用模型筛选结果。source_ids 不可靠时，再按标题与候选标题进行相似度匹配。
     for item in digest_items:
+        if len(curated)>=20:
+            break
         if not isinstance(item,dict):
             continue
         title=clean_title(item.get("title"))
@@ -235,7 +233,7 @@ def main():
         )
     )
     for candidate in fallback_candidates:
-        if len(curated)>=15:
+        if len(curated)>=20:
             break
         if candidate["id"] in used_candidate_ids:
             continue
@@ -250,150 +248,14 @@ def main():
 
     if not curated:
         raise RuntimeError("原始候选经过去重和过滤后没有可用热点，无法生成日报。")
-    logging.info("热点初筛完成：保留 %s 条，后续逐条校验摘要；目标最多 15 条",len(curated))
+    logging.info("热点标题筛选完成：保留 %s 条，目标最多 20 条",len(curated))
 
-    # 对最终入选热点统一生成新闻事实摘要，避免模型初筛漏项或兜底文案造成描述千篇一律。
-    # 输入包含同一事件在不同平台的原始标题；只允许概括标题明确支持的信息，不得补造细节。
-    summary_input=[
-        {"id":str(i+1),"title":item["title"],
-         "related_headlines":item.get("evidence_titles",[]),
-         "available_context":item.get("description","")}
-        for i,item in enumerate(curated)
-    ]
-    summary_prompt=f"""
-你是资深新闻编辑。请为下面每条新闻写一段真正有信息量的新闻摘要，供读者快速了解发生了什么。
-
-核心要求：
-1. 每条 45—85 个汉字，写成完整、自然的 1—2 句话。
-2. 必须概括具体事件：谁/什么机构/什么对象，发生了什么行为或变化，目前处于什么进展。标题或关联标题中出现的数字、地点、人物、机构、结果要尽可能准确地体现在摘要中。
-3. 不要复述标题，不要用“围绕……展开”“相关讨论持续受到关注”“引发网友热议”“成为关注焦点”“具体情况仍需进一步核实”等空话开头或凑字数。
-4. 不要写评论、感想、预测，不要评价事件影响，除非标题明确提供了相关事实。
-5. 严格依据标题和给出的关联标题。不能根据常识补造时间、地点、原因、身份、金额、伤亡、官方回应或后续结果。标题信息有限时，直接把已知事件说清楚，不要编造背景。
-6. 多个标题描述同一事件时，合并共同事实；如标题之间存在冲突，只采用明确一致的信息，不能自行拼接冲突数字。
-7. 每条摘要必须有明显差异，不能套用同一个句式。
-8. 只返回严格 JSON：{{"items":[{{"id":"1","description":"摘要"}}]}}。每个输入 id 都必须返回且只能返回一次。
-
-新闻素材：
-{json.dumps(summary_input,ensure_ascii=False)}
-"""
-    summary_by_id={}
-    try:
-        summary_resp=post_with_connect_retry(base+"/chat/completions",
-          headers={"Authorization":"Bearer "+api_key,"Content-Type":"application/json"},
-          json={"model":model,"messages":[
-            {"role":"system","content":"你是严谨的新闻编辑，只写有事实依据的新闻概括，拒绝空泛套话和虚构细节。"},
-            {"role":"user","content":summary_prompt}
-          ],"temperature":0.2,"max_tokens":3500,"enable_thinking":False,
-          "response_format":{"type":"json_object"},"stream":False},timeout=120)
-        if not summary_resp.ok:
-            raise RuntimeError(f"HTTP {summary_resp.status_code}: {summary_resp.text[:500]}")
-        summary_obj=summary_resp.json()["choices"][0]["message"]["content"]
-        if isinstance(summary_obj,str):
-            summary_obj=json.loads(re.sub(r"^\x60{3}(?:json)?\s*|\s*\x60{3}$","",summary_obj.strip(),flags=re.I))
-        summary_rows=summary_obj.get("items",[]) if isinstance(summary_obj,dict) else []
-        summary_by_id={
-            str(row.get("id")):clean_title(row.get("description"))
-            for row in summary_rows if isinstance(row,dict)
-        }
-    except (requests.RequestException,RuntimeError,ValueError,KeyError,IndexError,TypeError) as exc:
-        # 批量摘要接口失败时，进入单条重试流程；失败条目稍后单独剔除。
-        logging.warning("热点批量摘要失败，转入单条补救：%s",exc)
-        summary_by_id={}
-
-    generic_patterns=("相关讨论持续受到关注","围绕","成为关注焦点","引发网友热议","具体背景、后续进展","仍需结合权威信息进一步核实")
-
-    def valid_news_summary(item, description):
-        description=clean_title(description)
-        if len(description)<20 or any(pattern in description for pattern in generic_patterns):
-            return False
-        terms=[]
-        for source_title in [item.get("title","")]+item.get("evidence_titles",[]):
-            terms.extend(
-                term for term in re.findall(r"[㐀-䶿一-鿿]{2,}|[A-Za-z0-9]{2,}",source_title)
-                if len(term)>=2
-            )
-        return not terms or any(term in description for term in terms)
-
-    # 批量摘要偶尔会有个别条目退化成模板文案。仅对无效条目单独重试一次，
-    # 避免单条模型输出异常直接导致整份日报和文章失败。
-    invalid_items=[
-        (i,item) for i,item in enumerate(curated)
-        if not valid_news_summary(item,summary_by_id.get(str(i+1),""))
-    ]
-    if invalid_items:
-        retry_input=[
-            {"id":str(i+1),"title":item["title"],"related_headlines":item.get("evidence_titles",[])}
-            for i,item in invalid_items
-        ]
-        retry_prompt=f"""
-你是新闻编辑。请逐条把新闻标题改写成读者能直接看懂的事实摘要。
-每条写 35—75 个汉字，必须直接说明标题明确表达的主体、事件、数字或结果。
-禁止写“围绕……”“相关讨论受到关注”“引发热议”“具体情况仍需核实”等空泛句式。
-不得补充标题和关联标题没有提供的时间、原因、身份、地点、伤亡或后续进展。
-信息有限时，只概括已知事实，不要为了凑字数添加背景。
-每条摘要必须针对该条标题，不得使用相同模板。
-只返回 JSON：{{"items":[{{"id":"输入中的原 id","description":"具体摘要"}}]}}。
-
-待重新生成的条目：
-{json.dumps(retry_input,ensure_ascii=False)}
-"""
-        try:
-            retry_resp=post_with_connect_retry(base+"/chat/completions",
-              headers={"Authorization":"Bearer "+api_key,"Content-Type":"application/json"},
-              json={"model":model,"messages":[
-                {"role":"system","content":"你只输出具体、可核对的新闻事实概括，不写空话，不虚构事实。"},
-                {"role":"user","content":retry_prompt}
-              ],"temperature":0.1,"max_tokens":4000,"enable_thinking":False,
-              "response_format":{"type":"json_object"},"stream":False},timeout=90)
-            if not retry_resp.ok:
-                logging.warning("个别热点摘要补救请求失败（HTTP %s），相关无效条目将被丢弃",retry_resp.status_code)
-            else:
-                retry_obj=retry_resp.json()["choices"][0]["message"]["content"]
-                if isinstance(retry_obj,str):
-                    retry_obj=json.loads(re.sub(r"^\x60{3}(?:json)?\s*|\s*\x60{3}$","",retry_obj.strip(),flags=re.I))
-                retry_rows=retry_obj.get("items",[]) if isinstance(retry_obj,dict) else []
-                for row in retry_rows:
-                    if not isinstance(row,dict):
-                        continue
-                    row_id=str(row.get("id",""))
-                    description=clean_title(row.get("description"))
-                    index=int(row_id)-1 if row_id.isdigit() else -1
-                    if 0<=index<len(curated) and valid_news_summary(curated[index],description):
-                        summary_by_id[row_id]=description
-                        logging.info("第 %s 条热点摘要补救成功：%s",row_id,curated[index]["title"])
-        except (requests.RequestException,ValueError,KeyError,IndexError,TypeError) as exc:
-            logging.warning("热点摘要补救过程异常，丢弃仍无有效摘要的条目：%s",exc)
-
-    # 单条摘要仍无效的热点直接丢弃，不让一条坏数据拖垮整份日报。
-    valid_curated=[]
-    dropped_titles=[]
-    for i,item in enumerate(curated):
-        description=summary_by_id.get(str(i+1),"")
-        if not valid_news_summary(item,description):
-            dropped_titles.append(item["title"])
-            logging.warning("丢弃摘要生成失败/不合格的热点：%s",item["title"])
-            continue
-        item["description"]=description[:220]
-        valid_curated.append(item)
-
-    curated=valid_curated
-    if not curated:
-        raise RuntimeError("所有热点摘要均生成失败或未通过质量校验，无法生成有内容的日报。")
-    logging.info("热点摘要校验完成：成功 %s 条，丢弃 %s 条",len(curated),len(dropped_titles))
-
-    # 日报开头不再展示更新时间、精选数量或跨平台去重说明，直接进入新闻列表。
+    # 日报只展示热点标题，不追加来源链接和简要描述。
     digest=[f"# 每日热点日报｜{date}",""]
     for index,item in enumerate(curated,1):
-        title=item["title"]
-        url=item["url"]
-        title_md=f"[{title}]({url})" if url else title
-        digest.extend([f"## {index}. {title_md}",item["description"],""])
-    digest.extend(["---","以上内容根据公开新闻线索整理，具体事实以权威信息和事件后续进展为准。"])
-    # 文章创作只使用筛选后的独立新闻，不再把平台原始热榜/知乎问题直接交给模型。
-    topics=[
-        {"title":item["title"],"description":item["description"],"url":item["url"]}
-        for item in curated
-    ]
+        digest.append(f"## {index}. {item['title']}")
+    # 文章创作也只接收热点标题，避免摘要和链接混入标题清单。
+    topics=[{"title":item["title"]} for item in curated]
     prompt=(f"""
 你是一位长期写作的中文微信公众号作者，熟悉普通人的生活处境，擅长从公共事件和社会话题中找到值得讨论的切口。请先阅读素材，在内部完成选题判断，再只围绕最值得写、彼此有联系的一个核心主题（必要时带出 1—2 个相关话题），写成一篇有真实阅读感、能引发读者讨论或共鸣的原创公众号文章。
 
@@ -602,7 +464,7 @@ footer{color:#929aa5;font-size:13px;border-top:1px solid #edf0f3;margin-top:30px
 </script></body></html>'''
 
     DAILY.parent.mkdir(parents=True,exist_ok=True)
-    DAILY.write_text(json.dumps({"date":date,"generated_at":datetime.now(CST).isoformat(),"hot_update_time":data.get("update_time"),"digest_markdown":"\n".join(digest),"article":{"title":title,"summary":summary,"markdown":body,"markdown_path":"articles/"+date+".md","html_path":"articles/"+date+".html","url":url},"topic_count":len(curated),"digest_count":len(curated),"digest_items":curated},ensure_ascii=False,indent=2),encoding="utf-8")
+    DAILY.write_text(json.dumps({"date":date,"generated_at":datetime.now(CST).isoformat(),"hot_update_time":data.get("update_time"),"digest_markdown":"\n".join(digest),"article":{"title":title,"summary":summary,"markdown":body,"markdown_path":"articles/"+date+".md","html_path":"articles/"+date+".html","url":url},"topic_count":len(curated),"digest_count":len(curated),"digest_items":[{"title":item["title"]} for item in curated]},ensure_ascii=False,indent=2),encoding="utf-8")
     # 更新每日内容归档：保留历史日期，按日期去重并倒序排列
     archive_path=ROOT/"data/archive.json"
     try:
