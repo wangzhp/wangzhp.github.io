@@ -4,7 +4,7 @@
 
 """
 全网热搜抓取脚本
-数据源：微博、知乎、百度、抖音、今日头条
+数据源：微博、知乎、百度、抖音、今日头条、澎湃新闻、36氪、虎嗅、华尔街见闻、财联社
 输出：data/hot.json
 
 优化：
@@ -22,6 +22,7 @@ import time
 import logging
 import threading
 import os
+import xml.etree.ElementTree as ET
 from pathlib import Path
 from datetime import datetime, timezone, timedelta
 from urllib.parse import quote
@@ -500,6 +501,140 @@ def fetch_toutiao():
     return validate_items("今日头条", normalize_items(result))
 
 
+# ==================== 新增资讯平台 ====================
+
+NEWSNOW_BASE = os.getenv(
+    "HOT_NEWSNOW_BASE_URL",
+    "https://newsnow.busiyi.world"
+).strip().rstrip("/")
+
+
+def fetch_newsnow(source_id, platform_name, fallback_domain):
+    """
+    通过 NewsNow 聚合接口获取资讯榜单。
+    仅消费公开返回的标题和原文链接，不尝试登录或绕过站点验证。
+    """
+    data = request_json(
+        NEWSNOW_BASE + "/api/s",
+        params={"id": source_id},
+        headers={"Referer": NEWSNOW_BASE + "/"}
+    )
+    if not isinstance(data, dict):
+        raise RuntimeError(f"{platform_name} NewsNow 响应结构异常")
+
+    items = data.get("items")
+    if not isinstance(items, list):
+        raise RuntimeError(
+            f"{platform_name} NewsNow 未返回 items 列表："
+            f"status={data.get('status')!r}"
+        )
+
+    result = []
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        title = str(item.get("title") or "").strip()
+        if not title:
+            continue
+        url = (
+            item.get("url")
+            or item.get("mobileUrl")
+            or item.get("mobile_url")
+            or ""
+        )
+        extra = item.get("extra") if isinstance(item.get("extra"), dict) else {}
+        result.append({
+            "title": title,
+            "heat": (
+                item.get("heat")
+                or item.get("hot")
+                or extra.get("heat")
+                or extra.get("hot")
+                or 0
+            ),
+            "url": url,
+            "label": item.get("label") or ""
+        })
+
+    normalized = normalize_items(result)
+    for item in normalized:
+        if not item["url"]:
+            item["url"] = "https://" + fallback_domain
+    return validate_items(platform_name, normalized)
+
+
+def fetch_thepaper():
+    return fetch_newsnow("thepaper", "澎湃新闻", "www.thepaper.cn")
+
+
+def fetch_36kr():
+    # 使用 36 氪快讯源，避开近期人气榜接口的验证码反爬问题。
+    return fetch_newsnow("36kr-quick", "36氪", "www.36kr.com")
+
+
+def fetch_wallstreetcn():
+    return fetch_newsnow("wallstreetcn-quick", "华尔街见闻", "wallstreetcn.com")
+
+
+def fetch_cls():
+    return fetch_newsnow("cls-hot", "财联社", "www.cls.cn")
+
+
+def _xml_local_name(tag):
+    return str(tag).rsplit("}", 1)[-1].lower()
+
+
+def fetch_huxiu():
+    """
+    通过虎嗅公开 RSS 获取最新资讯。
+    使用标准库解析 RSS/Atom，避免额外增加 Python 依赖。
+    """
+    url = "https://www.huxiu.com/rss/0.xml"
+    response = get_session().get(
+        url,
+        headers={"Accept": "application/rss+xml, application/atom+xml, application/xml, text/xml"},
+        timeout=TIMEOUT
+    )
+    if response.status_code != 200:
+        raise RuntimeError(
+            f"虎嗅 RSS HTTP {response.status_code}: {response.text[:160]}"
+        )
+
+    try:
+        root = ET.fromstring(response.content)
+    except ET.ParseError as exc:
+        raise RuntimeError(f"虎嗅 RSS XML 解析失败：{exc}") from exc
+
+    result = []
+    for node in root.iter():
+        if _xml_local_name(node.tag) not in ("item", "entry"):
+            continue
+
+        title = ""
+        link = ""
+        for child in list(node):
+            name = _xml_local_name(child.tag)
+            if name == "title" and not title:
+                title = "".join(child.itertext()).strip()
+            elif name == "link" and not link:
+                link = (
+                    child.attrib.get("href")
+                    or "".join(child.itertext()).strip()
+                )
+            elif name == "guid" and not link:
+                link = "".join(child.itertext()).strip()
+
+        if title:
+            result.append({
+                "title": title,
+                "heat": 0,
+                "url": link if link.startswith(("http://", "https://")) else "https://www.huxiu.com/",
+                "label": "资讯"
+            })
+
+    return validate_items("虎嗅", normalize_items(result))
+
+
 # ==================== 数据源注册 ====================
 
 SOURCES = {
@@ -522,6 +657,26 @@ SOURCES = {
     "toutiao": {
         "name": "今日头条",
         "func": fetch_toutiao
+    },
+    "thepaper": {
+        "name": "澎湃新闻",
+        "func": fetch_thepaper
+    },
+    "36kr": {
+        "name": "36氪",
+        "func": fetch_36kr
+    },
+    "huxiu": {
+        "name": "虎嗅",
+        "func": fetch_huxiu
+    },
+    "wallstreetcn": {
+        "name": "华尔街见闻",
+        "func": fetch_wallstreetcn
+    },
+    "cls": {
+        "name": "财联社",
+        "func": fetch_cls
     }
 }
 
