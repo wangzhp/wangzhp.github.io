@@ -1,10 +1,9 @@
 <!doctype html>
 <html lang="zh-CN">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#f6f7f9">
-<meta name="description" content="每日热点日报与 AI 深度文章归档，按日期查看每天生成的热点内容。">
+<meta name="description" content="每日热点日报与 AI 深度文章归档，支持一键复制全文，方便发布到微信公众号。">
 <title>每日内容归档 - 每日热搜榜</title>
 <style>
 :root{--brand:#ef7545;--ink:#242a33;--muted:#89919d;--line:#edf0f3}
@@ -18,8 +17,9 @@ input{height:40px;border:1px solid #e5e9ee;border-radius:9px;padding:0 12px;back
 .day-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:13px}.date{font-size:19px;font-weight:800}.meta{color:var(--muted);font-size:12px;margin-top:5px}
 .pills{display:flex;gap:8px;flex-wrap:wrap}.pill{font-size:11px;padding:5px 9px;border-radius:20px;background:#fff3ed;color:#d96d40}
 .article-title{font-size:17px;font-weight:750;line-height:1.55;margin:13px 0 6px}.summary{font-size:13px;color:#737d89;line-height:1.8;margin:0 0 13px}
-.actions{display:flex;gap:9px;flex-wrap:wrap}.btn{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;border-radius:8px;padding:9px 13px;background:var(--brand);color:#fff;font-size:13px;font-weight:700}.btn.alt{background:#fff7f2;color:#d96d40;border:1px solid #f3d5c6}
-details{margin-top:15px;border-top:1px solid #f0f2f5;padding-top:13px}summary{cursor:pointer;color:#596471;font-size:13px;font-weight:700} .digest{font-size:13px;line-height:1.9;color:#525c68;padding-top:12px;overflow-wrap:anywhere}.digest h2{font-size:15px;margin:15px 0 5px;color:#303741}.digest ul{padding-left:20px}.digest a{color:#df7043;text-decoration:none}
+.actions{display:flex;gap:9px;flex-wrap:wrap}.btn{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;border:0;border-radius:8px;padding:9px 13px;background:var(--brand);color:#fff;font-size:13px;font-weight:700;cursor:pointer}.btn.alt{background:#fff7f2;color:#d96d40;border:1px solid #f3d5c6}
+details{margin-top:15px;border-top:1px solid #f0f2f5;padding-top:13px}summary{cursor:pointer;color:#596471;font-size:13px;font-weight:700}
+.digest{font-size:13px;line-height:1.9;color:#525c68;padding-top:12px;overflow-wrap:anywhere}.digest h2{font-size:15px;margin:15px 0 5px;color:#303741}.digest ul{padding-left:20px}.digest a{color:#df7043;text-decoration:none}
 .empty{background:#fff;border:1px dashed #dce2e9;border-radius:14px;padding:42px 18px;text-align:center;color:var(--muted);line-height:1.8}
 footer{text-align:center;color:#a3aab4;font-size:12px;margin-top:25px}
 @media(max-width:600px){body{padding:19px 12px 35px}.day{padding:17px 15px}.day-head{flex-direction:column}.toolbar{align-items:stretch}input{width:100%}.actions .btn{flex:1}}
@@ -27,7 +27,7 @@ footer{text-align:center;color:#a3aab4;font-size:12px;margin-top:25px}
 </head>
 <body><main class="wrap">
 <div class="top"><a class="back" href="./">← 返回热搜首页</a><span class="eyebrow">DAILY ARCHIVE</span></div>
-<header><div class="eyebrow">每天更新 · 持续归档</div><h1>每日热点日报与 AI 文章</h1><p class="intro">在这里按日期查看自动生成的热点日报和深度解读文章。日报保留当天各平台热榜摘要，文章提供进一步的主题观察与分析。</p></header>
+<header><div class="eyebrow">每天更新 · 持续归档</div><h1>每日热点日报与 AI 文章</h1><p class="intro">按日期查看自动生成的热点日报和深度文章。可复制日报全文或文章全文，粘贴到微信公众号编辑器后再进行排版发布。</p></header>
 <div class="toolbar"><input id="dateFilter" type="search" placeholder="搜索日期或文章标题，例如 2026-12"><span class="count" id="count">正在加载归档…</span></div>
 <section class="archive" id="archive" aria-live="polite"><div class="empty">正在加载每日内容…</div></section>
 <footer>内容由自动化流程整理与 AI 辅助生成，重要事实请以权威来源为准。</footer>
@@ -40,10 +40,10 @@ function markdownToHtml(md){
  let out=[],list=false;
  for(const raw of String(md||'').split(/\r?\n/)){
   const line=raw.trim();
-  if(line.startsWith('- ')){
+  if(line.startsWith('- ')||line.startsWith('* ')){
    if(!list){out.push('<ul>');list=true}
    const text=line.slice(2),m=text.match(/^\[(.*?)\]\((https?:\/\/[^)]+)\)(.*)$/);
-   out.push('<li>'+ (m?'<a href="'+esc(safeUrl(m[2]))+'" target="_blank" rel="noopener noreferrer">'+esc(m[1])+'</a>'+esc(m[3]):esc(text))+'</li>');continue;
+   out.push('<li>'+(m?'<a href="'+esc(safeUrl(m[2]))+'" target="_blank" rel="noopener noreferrer">'+esc(m[1])+'</a>'+esc(m[3]):esc(text))+'</li>');continue;
   }
   if(list){out.push('</ul>');list=false}
   if(!line)continue;
@@ -54,17 +54,46 @@ function markdownToHtml(md){
  }
  if(list)out.push('</ul>');return out.join('');
 }
+async function copyText(text,button){
+ try{
+  if(navigator.clipboard&&window.isSecureContext)await navigator.clipboard.writeText(text);
+  else{
+   const area=document.createElement('textarea');area.value=text;area.style.position='fixed';area.style.opacity='0';
+   document.body.appendChild(area);area.select();const ok=document.execCommand('copy');area.remove();if(!ok)throw new Error('copy failed');
+  }
+  const old=button.textContent;button.textContent='已复制全文 ✓';setTimeout(()=>button.textContent=old,2200);
+ }catch(e){button.textContent='复制失败';setTimeout(()=>button.textContent='一键复制全文',2200);console.error(e);}
+}
 let records=[];
 function render(){
  const q=filter.value.trim().toLowerCase();
  const shown=records.filter(x=>(String(x.date||'')+' '+String(x.article?.title||'')).toLowerCase().includes(q));
  count.textContent='共 '+records.length+' 天 · 当前显示 '+shown.length+' 天';
  if(!shown.length){root.innerHTML='<div class="empty">没有找到匹配的内容。<br>后续每日生成成功后，会自动出现在这里。</div>';return}
- root.innerHTML=shown.map(x=>{
+ root.innerHTML=shown.map((x,index)=>{
   const article=x.article||{},articleUrl=safeUrl(article.url||article.html_path||'#');
-  const date=esc(x.date||'日期未知'),generated=x.generated_at?new Date(x.generated_at).toLocaleString('zh-CN',{hour12:false}):'';
-  return '<article class="day"><div class="day-head"><div><div class="date">'+date+'</div><div class="meta">生成时间：'+esc(generated||'未记录')+'</div></div><div class="pills"><span class="pill">热点日报</span><span class="pill">AI 深度文章</span></div></div><div class="article-title">'+esc(article.title||'当日 AI 文章')+'</div><p class="summary">'+esc(article.summary||'')+'</p><div class="actions"><a class="btn" href="'+articleUrl+'" target="_blank" rel="noopener noreferrer">阅读完整文章 ↗</a><a class="btn alt" href="#digest-'+date+'">查看热点日报</a></div><details id="digest-'+date+'"><summary>展开当日热点日报</summary><div class="digest">'+markdownToHtml(x.digest_markdown||'暂无日报内容')+'</div></details></article>';
+  const date=esc(x.date||'日期未知'),safeDate=String(x.date||'').replace(/[^0-9-]/g,'');
+  const generated=x.generated_at?new Date(x.generated_at).toLocaleString('zh-CN',{hour12:false}):'';
+  const digest=String(x.digest_markdown||'暂无日报内容');
+  return '<article class="day" data-index="'+index+'"><div class="day-head"><div><div class="date">'+date+'</div><div class="meta">生成时间：'+esc(generated||'未记录')+'</div></div><div class="pills"><span class="pill">热点日报</span><span class="pill">AI 深度文章</span></div></div><div class="article-title">'+esc(article.title||'当日 AI 文章')+'</div><p class="summary">'+esc(article.summary||'')+'</p><div class="actions"><a class="btn" href="'+articleUrl+'" target="_blank" rel="noopener noreferrer">阅读文章 ↗</a><button class="btn alt copy-article" type="button">复制文章全文</button><button class="btn alt copy-digest" type="button">复制日报全文</button><a class="btn alt" href="#digest-'+safeDate+'">查看日报</a></div><details id="digest-'+safeDate+'"><summary>展开当日热点日报</summary><div class="digest">'+markdownToHtml(digest)+'</div></details></article>';
  }).join('');
+ root.querySelectorAll('.day').forEach(card=>{
+  const record=shown[Number(card.dataset.index)]||{},article=record.article||{};
+  card.querySelector('.copy-digest').addEventListener('click',e=>{
+   const button=e.currentTarget;copyText(String(record.digest_markdown||''),button);
+  });
+  card.querySelector('.copy-article').addEventListener('click',async e=>{
+   const button=e.currentTarget;const path=article.markdown_path;
+   if(!path){button.textContent='暂无文章源文件';return}
+   button.disabled=true;button.textContent='正在读取…';
+   try{
+    const response=await fetch(encodeURI(path)+'?t='+Date.now(),{cache:'no-store'});
+    if(!response.ok)throw new Error('HTTP '+response.status);
+    const markdown=await response.text();await copyText(markdown,button);
+   }catch(error){button.textContent='读取失败';console.error(error)}
+   finally{button.disabled=false;}
+  });
+ });
 }
 filter.addEventListener('input',render);
 fetch('data/archive.json?t='+Date.now(),{cache:'no-store'}).then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.json()}).then(data=>{records=Array.isArray(data)?data:[];records.sort((a,b)=>String(b.date).localeCompare(String(a.date)));render()}).catch(err=>{count.textContent='归档暂不可用';root.innerHTML='<div class="empty">每日内容加载失败，请稍后刷新。<br>如果这是首次部署，请等待下一次日报生成任务完成。</div>';console.error(err)});
