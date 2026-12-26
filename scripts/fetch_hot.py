@@ -665,8 +665,7 @@ def main():
             f"{SOURCES[key]['name']}: {all_data['status'].get(key, {}).get('error', '抓取失败')}"
             for key in SOURCES
         )
-        send_serverchan("热搜采集全部失败", f"本次没有任何平台获取到新数据，已保留原 hot.json。\n\n{details}")
-        logging.error("所有平台均未获取到新数据，保留原文件不覆盖")
+        logging.error("所有平台均未获取到新数据，保留原文件不覆盖；最终失败通知由 GitHub Actions 重试流程统一发送")
         raise SystemExit(1)
 
     save_data(all_data)
@@ -678,10 +677,14 @@ def main():
         if value.get("status") != "success"
     ]
     if stale_platforms:
-        send_serverchan(
-            "热搜采集部分平台异常",
-            "以下平台本次抓取失败，页面继续展示上次有效数据：" + "、".join(stale_platforms)
+        logging.error(
+            "本次热搜采集存在部分平台失败：%s；已将成功平台新数据和失败平台旧数据写入文件。",
+            "、".join(stale_platforms)
         )
+        # 严格模式下将部分平台失败视为本次任务未完整成功。
+        # 工作流会先提交可用数据，再以失败状态触发跨 Job 自动重试。
+        if os.getenv("HOT_FAIL_ON_PARTIAL", "false").strip().lower() in ("1", "true", "yes"):
+            raise SystemExit(1)
 
     # 只要知乎或百度失败，就在 Actions 日志中明确提示
     for key in ("zhihu", "baidu"):
