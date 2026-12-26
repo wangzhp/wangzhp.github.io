@@ -26,6 +26,21 @@ def post_with_connect_retry(url, *, timeout=120, **kwargs):
             time.sleep(delay)
 
 
+def dashscope_error_info(response):
+    """Extract a safe, concise DashScope error code/message for actionable logs."""
+    try:
+        payload=response.json()
+        error=payload.get("error",payload) if isinstance(payload,dict) else {}
+        if not isinstance(error,dict):
+            error={}
+        code=str(error.get("code") or error.get("type") or "")
+        message=str(error.get("message") or response.text[:500])
+    except (ValueError,TypeError):
+        code=""
+        message=response.text[:500]
+    return code, message.replace(os.getenv("DASHSCOPE_API_KEY",""),"[已隐藏]")
+
+
 def main():
     date=datetime.now(CST).strftime("%Y-%m-%d")
     md_path=ART/(date+".md"); html_path=ART/(date+".html")
@@ -407,10 +422,11 @@ def main():
 
     if resp.status_code == 401:
         raise RuntimeError("百炼 API 认证失败（HTTP 401）。请检查 DASHSCOPE_API_KEY 是否正确，并确认 API Key 与 DASHSCOPE_BASE_URL 属于同一地域。")
-    if resp.status_code == 402:
-        raise RuntimeError("百炼账户/模型额度不足（HTTP 402）。请检查 qwen3-vl-plus 的免费额度是否已领取、是否已耗尽，以及“免费额度用完即停”设置。")
-    if resp.status_code == 403:
-        raise RuntimeError("百炼 API 无访问权限（HTTP 403）。请确认已在对应地域开通 qwen3-vl-plus 服务，并检查账号权限。")
+    if resp.status_code in (402,403):
+        error_code,error_message=dashscope_error_info(resp)
+        if error_code == "insufficient_quota" or "quota" in error_message.lower():
+            raise RuntimeError(f"百炼模型 {model} 额度不足（HTTP {resp.status_code}，{error_code or 'quota'}）：{error_message}。请检查该模型当前地域的免费额度、有效期及付费设置。")
+        raise RuntimeError(f"百炼 API 认证/权限异常（HTTP {resp.status_code}，{error_code or 'unknown'}）：{error_message}。请检查 API Key、地域及模型开通状态。")
     if resp.status_code == 404:
         raise RuntimeError("百炼接口或模型不存在（HTTP 404）。请检查 DASHSCOPE_BASE_URL 和模型 ID qwen3-vl-plus。")
     if resp.status_code == 429:
@@ -486,7 +502,11 @@ def main():
           headers={"Authorization":"Bearer "+api_key,"Content-Type":"application/json"},
           json={"model":model,"messages":[{"role":"system","content":"你是严谨、成熟的中文微信公众号主编，必须完整执行篇幅要求。"},{"role":"user","content":expand_prompt}],"temperature":0.75,"max_tokens":8192,"enable_thinking":False,"response_format":{"type":"json_object"},"stream":False},timeout=180)
         if retry.status_code==401: raise RuntimeError("百炼 API 认证失败（HTTP 401），请检查 DASHSCOPE_API_KEY。")
-        if retry.status_code==402: raise RuntimeError("百炼免费额度不足（HTTP 402），请检查 qwen3-vl-plus 额度。")
+        if retry.status_code in (402,403):
+            error_code,error_message=dashscope_error_info(retry)
+            if error_code == "insufficient_quota" or "quota" in error_message.lower():
+                raise RuntimeError(f"百炼模型 {model} 额度不足（HTTP {retry.status_code}，{error_code or 'quota'}）：{error_message}")
+            raise RuntimeError(f"百炼 API 认证/权限异常（HTTP {retry.status_code}，{error_code or 'unknown'}）：{error_message}")
         if retry.status_code==429: raise RuntimeError("百炼请求频率超限（HTTP 429），请稍后重试。")
         if not retry.ok: raise RuntimeError(f"百炼重写请求失败（HTTP {retry.status_code}）：{retry.text[:800]}")
         try:
