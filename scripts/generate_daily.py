@@ -89,7 +89,7 @@ def main():
     if not api_key: raise RuntimeError("缺少 GitHub Secret：DASHSCOPE_API_KEY（阿里云百炼 API Key）")
     # 默认使用百炼北京地域兼容接口；如 API Key 属于其他地域，请设置 DASHSCOPE_BASE_URL 为该地域控制台提供的地址。
     base=(os.getenv("DASHSCOPE_BASE_URL","").strip() or "https://dashscope.aliyuncs.com/compatible-mode/v1").rstrip("/")
-    model=os.getenv("DASHSCOPE_MODEL","qwen4-max")
+    model=os.getenv("DASHSCOPE_MODEL","qwen3-vl-plus")
 
     # 由模型跨平台合并同一事件、筛选最值得关注的约 15 条新闻，并为每条撰写简短描述。
     digest_candidates=json.dumps(candidates[:90],ensure_ascii=False)
@@ -408,13 +408,13 @@ def main():
     if resp.status_code == 401:
         raise RuntimeError("百炼 API 认证失败（HTTP 401）。请检查 DASHSCOPE_API_KEY 是否正确，并确认 API Key 与 DASHSCOPE_BASE_URL 属于同一地域。")
     if resp.status_code == 402:
-        raise RuntimeError("百炼账户/模型额度不足（HTTP 402）。请检查 qwen4-max 的免费额度是否已领取、是否已耗尽，以及“免费额度用完即停”设置。")
+        raise RuntimeError("百炼账户/模型额度不足（HTTP 402）。请检查 qwen3-vl-plus 的免费额度是否已领取、是否已耗尽，以及“免费额度用完即停”设置。")
     if resp.status_code == 403:
-        raise RuntimeError("百炼 API 无访问权限（HTTP 403）。请确认已在对应地域开通 qwen4-max 服务，并检查账号权限。")
+        raise RuntimeError("百炼 API 无访问权限（HTTP 403）。请确认已在对应地域开通 qwen3-vl-plus 服务，并检查账号权限。")
     if resp.status_code == 404:
-        raise RuntimeError("百炼接口或模型不存在（HTTP 404）。请检查 DASHSCOPE_BASE_URL 和模型 ID qwen4-max。")
+        raise RuntimeError("百炼接口或模型不存在（HTTP 404）。请检查 DASHSCOPE_BASE_URL 和模型 ID qwen3-vl-plus。")
     if resp.status_code == 429:
-        raise RuntimeError("百炼请求频率超限（HTTP 429）。请稍后重试，或检查 qwen4-max 的 RPM/TPM 限流。")
+        raise RuntimeError("百炼请求频率超限（HTTP 429）。请稍后重试，或检查 qwen3-vl-plus 的 RPM/TPM 限流。")
     if not resp.ok:
         detail=resp.text[:1000].replace(api_key,"[已隐藏]")
         raise RuntimeError(f"百炼 API 请求失败（HTTP {resp.status_code}）：{detail}")
@@ -486,7 +486,7 @@ def main():
           headers={"Authorization":"Bearer "+api_key,"Content-Type":"application/json"},
           json={"model":model,"messages":[{"role":"system","content":"你是严谨、成熟的中文微信公众号主编，必须完整执行篇幅要求。"},{"role":"user","content":expand_prompt}],"temperature":0.75,"max_tokens":8192,"enable_thinking":False,"response_format":{"type":"json_object"},"stream":False},timeout=180)
         if retry.status_code==401: raise RuntimeError("百炼 API 认证失败（HTTP 401），请检查 DASHSCOPE_API_KEY。")
-        if retry.status_code==402: raise RuntimeError("百炼免费额度不足（HTTP 402），请检查 qwen4-max 额度。")
+        if retry.status_code==402: raise RuntimeError("百炼免费额度不足（HTTP 402），请检查 qwen3-vl-plus 额度。")
         if retry.status_code==429: raise RuntimeError("百炼请求频率超限（HTTP 429），请稍后重试。")
         if not retry.ok: raise RuntimeError(f"百炼重写请求失败（HTTP {retry.status_code}）：{retry.text[:800]}")
         try:
