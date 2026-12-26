@@ -70,7 +70,10 @@ def main():
     # 汇总各平台新闻候选；知乎热榜以问答问题为主，按需求完全排除。
     candidates=[]
     seen_exact=set()
-    source_order=("weibo","baidu","douyin","toutiao")
+    source_order=(
+        "weibo","baidu","douyin","toutiao",
+        "thepaper","36kr","huxiu","wallstreetcn","cls"
+    )
     for key in source_order:
         source=(data.get("sources") or {}).get(key,{})
         if not isinstance(source,dict):
@@ -105,7 +108,7 @@ def main():
     model=os.getenv("DASHSCOPE_MODEL","qwen3-vl-plus")
 
     # 由模型跨平台合并同一事件，筛选最值得关注的 20 条热点；日报仅展示标题。
-    digest_candidates=json.dumps(candidates[:90],ensure_ascii=False)
+    digest_candidates=json.dumps(candidates[:180],ensure_ascii=False)
     digest_prompt=f"""
 你是中文新闻编辑。请从不同平台采集的候选新闻中，编辑一份面向普通读者的每日热点日报。
 必须跨平台综合筛选，不得按应用/平台分组罗列。知乎数据已由程序排除，不得补入知乎问题。
