@@ -44,28 +44,9 @@ def dashscope_error_info(response):
 def main():
     date=datetime.now(CST).strftime("%Y-%m-%d")
     md_path=ART/(date+".md"); html_path=ART/(date+".html")
-    if md_path.exists() and DAILY.exists():
-        try:
-            old_daily=json.loads(DAILY.read_text(encoding="utf-8"))
-            old_body=str((old_daily.get("article") or {}).get("markdown") or "")
-            old_length=len(re.findall(r"[\u3400-\u4dbf\u4e00-\u9fff]",old_body))
-            old_digest=str(old_daily.get("digest_markdown") or "")
-            old_items=old_daily.get("digest_items") or []
-            generic_markers=("相关讨论持续受到关注","围绕“","具体背景、后续进展及实际影响仍需结合权威信息进一步核实","今日精选","更新时间：")
-            digest_is_valid=(
-                1 <= len(old_items) <= 20
-                and all(isinstance(x,dict) and bool(str(x.get("title") or "").strip()) for x in old_items)
-                and not re.search(r"\]\(https?://",old_digest)
-                and not any(marker in old_digest for marker in generic_markers)
-            )
-            if old_length>1000 and digest_is_valid:
-                logging.info("今日文章和新闻摘要均已生成且通过质量检查，跳过重复生成（日报 %s 条）",len(old_items)); return
-            if old_length>1000:
-                logging.warning("检测到今日旧日报摘要缺失或仍为模板文案，将重新生成日报和文章")
-            else:
-                logging.warning("今日已有文章仅 %s 个中文字符，不超过 1000 字，将重新生成",old_length)
-        except (OSError,ValueError,TypeError):
-            logging.warning("今日文章数据不完整，将重新生成")
+    # 同一天允许重复生成：新日报、Markdown、HTML 和归档记录均覆盖为本次最新结果。
+    if md_path.exists() or DAILY.exists():
+        logging.info("检测到今日已有日报/文章，本次将重新生成并覆盖为最新版本")
     data=json.loads(HOT.read_text(encoding="utf-8"))
     # 汇总各平台新闻候选；知乎热榜以问答问题为主，按需求完全排除。
     candidates=[]
