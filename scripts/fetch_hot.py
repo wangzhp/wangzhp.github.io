@@ -566,29 +566,85 @@ def fetch_thepaper():
 
 def fetch_36kr():
     """
-    36氪数据源 ID 在不同 NewsNow 部署版本中可能不一致。
-    优先尝试快讯源，若服务端明确返回 Invalid source id，则自动回退
-    到 36kr 主源和人气榜源，避免单个源 ID 不兼容导致整个热搜任务失败。
+    使用 36 氪官网热榜网关接口。
+    NewsNow 当前部署已移除/未配置 36kr 相关 source id，
+    因此不再依赖 NewsNow 的 36kr-quick 等无效数据源。
     """
-    source_ids = ("36kr-quick", "36kr", "36kr-renqi")
-    errors = []
-
-    for source_id in source_ids:
-        try:
-            items = fetch_newsnow(source_id, "36氪")
-            if source_id != source_ids[0]:
-                logging.info("[36氪] 已自动切换到可用 NewsNow 数据源：%s", source_id)
-            return items
-        except RuntimeError as exc:
-            message = str(exc)
-            if "Invalid source id" not in message:
-                raise
-            errors.append(f"{source_id}: {message}")
-            logging.warning("[36氪] NewsNow 数据源 %s 不受当前服务支持，尝试备用源", source_id)
-
-    raise RuntimeError(
-        "36氪所有备用 NewsNow 数据源均不可用：" + " | ".join(errors)
+    url = "https://gateway.36kr.com/api/mis/nav/home/nav/rank/hot"
+    payload = {
+        "partner_id": "web",
+        "param": {
+            "siteId": 1,
+            "platformId": 2
+        },
+        "timestamp": int(time.time() * 1000)
+    }
+    response = get_session().post(
+        url,
+        json=payload,
+        headers={
+            "Content-Type": "application/json; charset=utf-8",
+            "Origin": "https://www.36kr.com",
+            "Referer": "https://www.36kr.com/hot-list",
+        },
+        timeout=TIMEOUT
     )
+    if response.status_code != 200:
+        raise RuntimeError(
+            f"36氪官网热榜接口 HTTP {response.status_code}: "
+            f"{response.text[:200]}"
+        )
+    try:
+        data = response.json()
+    except ValueError as exc:
+        raise RuntimeError(
+            f"36氪官网热榜接口返回非 JSON：{response.text[:200]}"
+        ) from exc
+
+    # 兼容接口外层 data 包装层变化
+    node = data.get("data", {}) if isinstance(data, dict) else {}
+    if isinstance(node, dict) and isinstance(node.get("data"), dict):
+        node = node["data"]
+    raw_items = node.get("hotRankList", []) if isinstance(node, dict) else []
+    if not isinstance(raw_items, list) or not raw_items:
+        raise RuntimeError(
+            "36氪官网热榜未返回 hotRankList："
+            + json.dumps(data, ensure_ascii=False)[:300]
+        )
+
+    result = []
+    for item in raw_items:
+        if not isinstance(item, dict):
+            continue
+        material = item.get("templateMaterial") or {}
+        if not isinstance(material, dict):
+            material = {}
+        title = str(
+            material.get("widgetTitle")
+            or item.get("title")
+            or item.get("titleText")
+            or ""
+        ).strip()
+        if not title:
+            continue
+        item_id = str(item.get("itemId") or item.get("id") or "").strip()
+        article_url = (
+            f"https://www.36kr.com/p/{quote(item_id)}"
+            if item_id else item.get("url", "")
+        )
+        result.append({
+            "title": title,
+            "heat": (
+                material.get("statRead")
+                or material.get("statCollect")
+                or item.get("hot")
+                or 0
+            ),
+            "url": article_url,
+            "label": "热榜"
+        })
+
+    return validate_items("36氪", normalize_items(result))
 
 
 def fetch_wallstreetcn():
@@ -605,53 +661,94 @@ def _xml_local_name(tag):
 
 def fetch_huxiu():
     """
-    通过虎嗅公开 RSS 获取最新资讯。
-    使用标准库解析 RSS/Atom，避免额外增加 Python 依赖。
+    优先采集虎嗅 24 小时热榜 RSSHub 路由，官方 RSS 作为备用。
+    只保留可解析出真实文章链接的记录，避免将文章错误指向网站首页。
     """
-    url = "https://www.huxiu.com/rss/0.xml"
-    response = get_session().get(
-        url,
-        headers={"Accept": "application/rss+xml, application/atom+xml, application/xml, text/xml"},
-        timeout=TIMEOUT
-    )
-    if response.status_code != 200:
-        raise RuntimeError(
-            f"虎嗅 RSS HTTP {response.status_code}: {response.text[:160]}"
-        )
+    feed_urls = [
+        "https://rsshub.app/huxiu/moment",
+        "https://rsshub.rssforever.com/huxiu/moment",
+        "https://www.huxiu.com/rss/0.xml",
+    ]
+    errors = []
 
-    try:
-        root = ET.fromstring(response.content)
-    except ET.ParseError as exc:
-        raise RuntimeError(f"虎嗅 RSS XML 解析失败：{exc}") from exc
+    for feed_url in feed_urls:
+        try:
+            response = get_session().get(
+                feed_url,
+                headers={
+                    "Accept": "application/rss+xml, application/atom+xml, application/xml, text/xml",
+                    "Referer": "https://www.huxiu.com/",
+                },
+                timeout=TIMEOUT
+            )
+            if response.status_code != 200:
+                raise RuntimeError(f"HTTP {response.status_code}: {response.text[:120]}")
 
-    result = []
-    for node in root.iter():
-        if _xml_local_name(node.tag) not in ("item", "entry"):
-            continue
+            root = ET.fromstring(response.content)
+            result = []
 
-        title = ""
-        link = ""
-        for child in list(node):
-            name = _xml_local_name(child.tag)
-            if name == "title" and not title:
-                title = "".join(child.itertext()).strip()
-            elif name == "link" and not link:
-                link = (
-                    child.attrib.get("href")
-                    or "".join(child.itertext()).strip()
+            for node in root.iter():
+                if _xml_local_name(node.tag) not in ("item", "entry"):
+                    continue
+
+                title = ""
+                link = ""
+                guid = ""
+                for child in list(node):
+                    name = _xml_local_name(child.tag)
+                    if name == "title" and not title:
+                        title = "".join(child.itertext()).strip()
+                    elif name == "link":
+                        candidate = (
+                            child.attrib.get("href")
+                            or child.attrib.get("url")
+                            or "".join(child.itertext()).strip()
+                        )
+                        if candidate.startswith(("http://", "https://")) and not link:
+                            link = candidate
+                    elif name in ("guid", "id") and not guid:
+                        guid = "".join(child.itertext()).strip()
+
+                if not link and guid.startswith(("http://", "https://")):
+                    link = guid
+
+                # 部分 RSS 把链接放在 description/content 的 HTML 中
+                if not link:
+                    for child in list(node):
+                        if _xml_local_name(child.tag) in ("description", "encoded", "content"):
+                            html_text = ET.tostring(child, encoding="unicode")
+                            match = re.search(
+                                r'''href=["'](https?://[^"' ]+)["']''',
+                                html_text,
+                                flags=re.IGNORECASE
+                            )
+                            if match:
+                                link = match.group(1)
+                                break
+
+                if title and link.startswith(("http://", "https://")):
+                    result.append({
+                        "title": title,
+                        "heat": 0,
+                        "url": link,
+                        "label": "24小时热榜" if "huxiu.com/rss" not in feed_url else "资讯"
+                    })
+
+            normalized = normalize_items(result)
+            if normalized:
+                logging.info(
+                    "[虎嗅] 使用数据源 %s，获取 %s 条有效文章",
+                    feed_url, len(normalized)
                 )
-            elif name == "guid" and not link:
-                link = "".join(child.itertext()).strip()
+                return validate_items("虎嗅", normalized)
 
-        if title:
-            result.append({
-                "title": title,
-                "heat": 0,
-                "url": link if link.startswith(("http://", "https://")) else "https://www.huxiu.com/",
-                "label": "资讯"
-            })
+            errors.append(f"{feed_url}: 未解析到带有效文章链接的内容")
 
-    return validate_items("虎嗅", normalize_items(result))
+        except Exception as exc:
+            errors.append(f"{feed_url}: {exc}")
+            logging.warning("[虎嗅] 数据源不可用，尝试备用源：%s", exc)
+
+    raise RuntimeError("虎嗅所有 RSS 数据源均不可用：" + "；".join(errors))
 
 
 # ==================== 数据源注册 ====================
