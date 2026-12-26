@@ -42,10 +42,13 @@ jobs:
           exit 1
 
       - name: Fetch Hot Search with retry
+        id: fetch_hot
+        continue-on-error: true
         timeout-minutes: 12
         env:
           HOT_TOP_N: '20'
           HOT_ENABLE_FALLBACK: 'true'
+          HOT_FAIL_ON_PARTIAL: 'true'
           HOT_API_BASE: ${{ secrets.HOT_API_BASE }}
           SERVERCHAN_SENDKEY: ${{ secrets.SERVERCHAN_SENDKEY }}
           PYTHONUTF8: '1'
@@ -70,6 +73,12 @@ jobs:
           file_pattern: data/hot.json
           commit_user_name: github-actions[bot]
           commit_user_email: 41898282+github-actions[bot]@users.noreply.github.com
+
+      - name: Fail job after committing partial data
+        if: steps.fetch_hot.outcome == 'failure'
+        run: |
+          echo "::error::热搜采集在内部重试后仍未完整成功；可用数据已先提交，现触发工作流级自动重试。"
+          exit 1
 
       - name: Wait for GitHub Pages and send success notification
         timeout-minutes: 8
