@@ -348,7 +348,7 @@ def main():
             else:
                 retry_obj=retry_resp.json()["choices"][0]["message"]["content"]
                 if isinstance(retry_obj,str):
-                    retry_obj=json.loads(re.sub(r"^\x60{3}(?:json)?\\s*|\\s*\x60{3}$","",retry_obj.strip(),flags=re.I))
+                    retry_obj=json.loads(re.sub(r"^\x60{3}(?:json)?\s*|\s*\x60{3}$","",retry_obj.strip(),flags=re.I))
                 retry_rows=retry_obj.get("items",[]) if isinstance(retry_obj,dict) else []
                 for row in retry_rows:
                     if not isinstance(row,dict):
