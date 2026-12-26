@@ -15,6 +15,15 @@
 - 首页提供“每日热点日报 & 深度文章”入口，daily.html 按日期归档日报与 AI 文章。
 - data/archive.json 保存每日归档索引，生成任务每天自动追加并按日期倒序更新。
 
+## 热点资讯来源配置
+
+新增的澎湃新闻、36氪、华尔街见闻和财联社通过 NewsNow 聚合接口获取；虎嗅通过公开 RSS 获取。默认使用公开 NewsNow 示例服务，无需新增 Secret。
+
+如需切换为自建或其他可用的 NewsNow 实例，可在仓库 Settings -> Secrets and variables -> Actions -> Variables 中新增：
+- `HOT_NEWSNOW_BASE_URL`：填写 NewsNow 服务根地址，例如 `https://your-newsnow.example.com`，不要在末尾附加 `/api/s`。
+
+公开聚合服务可能受到限流或维护影响。单个平台抓取失败时会沿用该平台上一次有效数据，并在采集状态中标记异常；热点首页的平台导航会根据 `data/hot.json` 自动展示新增来源。
+
 ## 配置 Secrets
 
 进入仓库 Settings -> Secrets and variables -> Actions -> New repository secret，添加：
