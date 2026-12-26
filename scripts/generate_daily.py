@@ -335,18 +335,20 @@ def main():
 待重新生成的条目：
 {json.dumps(retry_input,ensure_ascii=False)}
 """
-        retry_resp=post_with_connect_retry(base+"/chat/completions",
-          headers={"Authorization":"Bearer "+api_key,"Content-Type":"application/json"},
-          json={"model":model,"messages":[
-            {"role":"system","content":"你只输出具体、可核对的新闻事实概括，不写空话，不虚构事实。"},
-            {"role":"user","content":retry_prompt}
-          ],"temperature":0.1,"max_tokens":4000,"enable_thinking":False,
-          "response_format":{"type":"json_object"},"stream":False},timeout=90)
-        if retry_resp.ok:
-            try:
+        try:
+            retry_resp=post_with_connect_retry(base+"/chat/completions",
+              headers={"Authorization":"Bearer "+api_key,"Content-Type":"application/json"},
+              json={"model":model,"messages":[
+                {"role":"system","content":"你只输出具体、可核对的新闻事实概括，不写空话，不虚构事实。"},
+                {"role":"user","content":retry_prompt}
+              ],"temperature":0.1,"max_tokens":4000,"enable_thinking":False,
+              "response_format":{"type":"json_object"},"stream":False},timeout=90)
+            if not retry_resp.ok:
+                logging.warning("个别热点摘要补救请求失败（HTTP %s），相关无效条目将被丢弃",retry_resp.status_code)
+            else:
                 retry_obj=retry_resp.json()["choices"][0]["message"]["content"]
                 if isinstance(retry_obj,str):
-                    retry_obj=json.loads(re.sub(r"^`{3}(?:json)?\s*|\s*`{3}$","",retry_obj.strip(),flags=re.I))
+                    retry_obj=json.loads(re.sub(r"^\x60{3}(?:json)?\\s*|\\s*\x60{3}$","",retry_obj.strip(),flags=re.I))
                 retry_rows=retry_obj.get("items",[]) if isinstance(retry_obj,dict) else []
                 for row in retry_rows:
                     if not isinstance(row,dict):
@@ -356,11 +358,9 @@ def main():
                     index=int(row_id)-1 if row_id.isdigit() else -1
                     if 0<=index<len(curated) and valid_news_summary(curated[index],description):
                         summary_by_id[row_id]=description
-                        logging.info("第 %s 条热点摘要单条重试成功：%s",row_id,curated[index]["title"])
-            except (ValueError,KeyError,IndexError,TypeError) as exc:
-                logging.warning("个别热点摘要单条重试结果解析失败：%s",exc)
-        else:
-            logging.warning("个别热点摘要单条重试请求失败（HTTP %s）：%s",retry_resp.status_code,retry_resp.text[:500])
+                        logging.info("第 %s 条热点摘要补救成功：%s",row_id,curated[index]["title"])
+        except (requests.RequestException,ValueError,KeyError,IndexError,TypeError) as exc:
+            logging.warning("热点摘要补救过程异常，丢弃仍无有效摘要的条目：%s",exc)
 
     # 单条摘要仍无效的热点直接丢弃，不让一条坏数据拖垮整份日报。
     valid_curated=[]
