@@ -503,13 +503,12 @@ def fetch_toutiao():
 
 # ==================== 新增资讯平台 ====================
 
-NEWSNOW_BASE = os.getenv(
-    "HOT_NEWSNOW_BASE_URL",
-    "https://newsnow.busiyi.world"
+NEWSNOW_BASE = (
+    os.getenv("HOT_NEWSNOW_BASE_URL") or "https://newsnow.busiyi.world"
 ).strip().rstrip("/")
 
 
-def fetch_newsnow(source_id, platform_name, fallback_domain):
+def fetch_newsnow(source_id, platform_name):
     """
     通过 NewsNow 聚合接口获取资讯榜单。
     仅消费公开返回的标题和原文链接，不尝试登录或绕过站点验证。
@@ -557,27 +556,25 @@ def fetch_newsnow(source_id, platform_name, fallback_domain):
         })
 
     normalized = normalize_items(result)
-    for item in normalized:
-        if not item["url"]:
-            item["url"] = "https://" + fallback_domain
+    # 没有原文链接的条目保持不可点击，不伪造平台首页作为新闻链接。
     return validate_items(platform_name, normalized)
 
 
 def fetch_thepaper():
-    return fetch_newsnow("thepaper", "澎湃新闻", "www.thepaper.cn")
+    return fetch_newsnow("thepaper", "澎湃新闻")
 
 
 def fetch_36kr():
     # 使用 36 氪快讯源，避开近期人气榜接口的验证码反爬问题。
-    return fetch_newsnow("36kr-quick", "36氪", "www.36kr.com")
+    return fetch_newsnow("36kr-quick", "36氪")
 
 
 def fetch_wallstreetcn():
-    return fetch_newsnow("wallstreetcn-quick", "华尔街见闻", "wallstreetcn.com")
+    return fetch_newsnow("wallstreetcn-quick", "华尔街见闻")
 
 
 def fetch_cls():
-    return fetch_newsnow("cls-hot", "财联社", "www.cls.cn")
+    return fetch_newsnow("cls-hot", "财联社")
 
 
 def _xml_local_name(tag):
