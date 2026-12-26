@@ -62,12 +62,12 @@ def main():
                 )
                 and not any(marker in old_digest for marker in generic_markers)
             )
-            if old_length>=1600 and digest_is_valid:
+            if old_length>1000 and digest_is_valid:
                 logging.info("今日文章和新闻摘要均已生成且通过质量检查，跳过重复生成（日报 %s 条）",len(old_items)); return
-            if old_length>=1600:
+            if old_length>1000:
                 logging.warning("检测到今日旧日报摘要缺失或仍为模板文案，将重新生成日报和文章")
             else:
-                logging.warning("今日已有文章仅 %s 个中文字符，低于 1600 字，将重新生成",old_length)
+                logging.warning("今日已有文章仅 %s 个中文字符，不超过 1000 字，将重新生成",old_length)
         except (OSError,ValueError,TypeError):
             logging.warning("今日文章数据不完整，将重新生成")
     data=json.loads(HOT.read_text(encoding="utf-8"))
@@ -416,7 +416,7 @@ def main():
 7. 不得虚构新闻细节、当事人原话、统计数字、政策内容、专家观点、因果关系或权威结论。素材只有标题时，不要把标题当成已经核实的事实；对无法确认的细节不要展开断言。尽量把文章落在可成立的社会观察、普遍处境和观点讨论上。
 8. 不要为了凑篇幅反复解释同一观点，不要堆砌形容词、口号或空洞建议。每一段都应提供新的信息、观察或推进。
 9. 结尾自然收束，留下一个值得思考的问题或有分寸的判断，不要强行升华，不要写“愿我们……”之类的万能鸡汤。
-10. 文章应适合公众号直接排版阅读：主标题有吸引力但不标题党；摘要简洁、有信息量；正文约 1800—2600 个中文字符，绝对不得少于 1600 个中文字符；设置 3—5 个自然的小标题（使用 ##），不必为了结构完整硬凑标题。开头和结尾均应有完整段落。
+10. 文章应适合公众号直接排版阅读：主标题有吸引力但不标题党；摘要简洁、有信息量；正文建议 1200—1800 个中文字符，必须超过 1000 个中文字符；设置 3—5 个自然的小标题（使用 ##），不必为了结构完整硬凑标题。开头和结尾均应有完整段落。
 11. 只返回严格 JSON 对象，字段为 title、summary、content。content 是完整 Markdown 正文，不要在正文开头重复主标题，不要输出代码围栏或 JSON 以外的说明。
 
 【内部编辑流程】
@@ -507,12 +507,12 @@ def main():
         return len(re.findall(r"[\u3400-\u4dbf\u4e00-\u9fff]",value or ""))
 
     body_length=cjk_count(body)
-    if body_length<1600:
-        logging.warning("首次生成正文仅 %s 个中文字符，低于 1600 字，触发一次完整重写",body_length)
+    if body_length<=1000:
+        logging.warning("首次生成正文仅 %s 个中文字符，不超过 1000 字，触发一次完整重写",body_length)
         expand_prompt=prompt+"""
 【重要：重新完整撰写】
 上一次正文篇幅不足。请重新完整写作，不要只补几段，也不要改变核心选题。
-正文至少 1600 个中文字符，建议 1800—2600 字。通过补充新的观察、不同立场、现实影响和有价值的讨论来写深写透，不得重复凑字数。
+正文必须超过 1000 个中文字符，建议控制在 1200—1800 字。通过补充有价值的观察、不同立场和现实影响展开，不得重复凑字数。
 继续遵守所有写作要求：文章中不得提及热搜、热榜、榜单、平台排名或素材来源；不要写成热点盘点或 AI 模板评论。只返回 title、summary、content 三个字段组成的严格 JSON。
 """
         retry=post_with_connect_retry(base+"/chat/completions",
@@ -541,7 +541,7 @@ def main():
             title,summary,body=retry_title,retry_summary,retry_body
             body_length=cjk_count(body)
         if body_length<1600:
-            raise RuntimeError(f"AI 正文仍然过短：{body_length} 个中文字符，要求至少 1600 字；本次不会覆盖已有文章，也不会进入推送步骤。")
+            raise RuntimeError(f"AI 正文仍然过短：{body_length} 个中文字符，要求超过 1000 个中文字符；本次不会覆盖已有文章，也不会进入推送步骤。")
     ART.mkdir(parents=True,exist_ok=True)
     md_path.write_text("# "+title+"\n\n> "+summary+"\n\n"+body+"\n",encoding="utf-8")
     def render(md):
