@@ -589,6 +589,20 @@
     let hotData = null;
     let currentSource = 'weibo';
 
+    // 首页平台 Tab 固定展示顺序；数据源缺失时自动跳过。
+    const SOURCE_ORDER = [
+      'weibo',
+      'baidu',
+      'douyin',
+      '36kr',
+      'huxiu',
+      'zhihu',
+      'cls',
+      'toutiao',
+      'thepaper',
+      'wallstreetcn'
+    ];
+
     /* =========================
        加载热搜数据
        ========================= */
@@ -659,7 +673,12 @@
 
       tabs.innerHTML = '';
 
-      Object.keys(hotData.sources).forEach(key => {
+      const orderedKeys = [
+        ...SOURCE_ORDER.filter(key => hotData.sources[key]),
+        ...Object.keys(hotData.sources).filter(key => !SOURCE_ORDER.includes(key))
+      ];
+
+      orderedKeys.forEach(key => {
 
         const btn = document.createElement('button');
 
