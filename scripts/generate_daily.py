@@ -96,8 +96,8 @@ def main():
             })
     if not candidates:
         raise RuntimeError("当前没有可用的热点候选数据，无法生成日报。")
-    if len(candidates)<15:
-        logging.warning("当前仅采集到 %s 条热点候选，将按实际有效数量生成，不因不足 15 条而中断",len(candidates))
+    if len(candidates)<20:
+        logging.warning("当前仅采集到 %s 条热点候选，将按实际有效数量生成，不因不足 20 条而中断",len(candidates))
     api_key=os.getenv("DASHSCOPE_API_KEY","").strip()
     if not api_key: raise RuntimeError("缺少 GitHub Secret：DASHSCOPE_API_KEY（阿里云百炼 API Key）")
     # 默认使用百炼北京地域兼容接口；如 API Key 属于其他地域，请设置 DASHSCOPE_BASE_URL 为该地域控制台提供的地址。
