@@ -36,7 +36,7 @@ jobs:
             const cstNow = new Date(now + 8 * 60 * 60 * 1000);
             const cstDay = cstNow.toISOString().slice(0, 10);
             const dayStartUtc = Date.parse(cstDay + "T00:00:00+08:00");
-            const scheduledAt = dayStartUtc + 15 * 60 * 1000;
+            const scheduledAt = dayStartUtc + 23 * 60 * 1000;
             const graceEndsAt = scheduledAt + graceMinutes * 60 * 1000;
 
             if (now < graceEndsAt) {
@@ -129,7 +129,7 @@ jobs:
                 headers: { "Content-Type": "application/x-www-form-urlencoded" },
                 body: new URLSearchParams({
                   title: "日报文章任务已自动补跑",
-                  desp: "北京时间 " + cstDay + " 未检测到 08:15 定时任务成功记录，巡检程序已自动触发文章生成任务。"
+                  desp: "北京时间 " + cstDay + " 未检测到 08:23 定时任务成功记录，巡检程序已自动触发文章生成任务。"
                 })
               });
             }
