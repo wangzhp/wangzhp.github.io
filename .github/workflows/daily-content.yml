@@ -5,6 +5,15 @@ on:
     # 00:15 UTC = 08:15 China Standard Time
     - cron: '15 0 * * *'
   workflow_dispatch:
+    inputs:
+      trigger_reason:
+        description: "触发来源：手动执行或自动巡检补跑"
+        required: false
+        default: "manual"
+        type: choice
+        options:
+          - manual
+          - watchdog
 
 permissions:
   actions: read
@@ -28,9 +37,12 @@ jobs:
         uses: actions/github-script@v7
         with:
           script: |
-            // 手动触发（包括 watchdog 补跑）始终允许执行。
-            if (context.eventName !== "schedule") {
-              core.info("非定时触发，允许执行日报生成。");
+            // 普通手动触发允许主动重生成；schedule 和 watchdog 补跑必须检查当天成功记录。
+            const triggerReason = context.payload.inputs?.trigger_reason || "manual";
+            const isWatchdogDispatch = context.eventName === "workflow_dispatch" && triggerReason === "watchdog";
+            const shouldCheckDuplicate = context.eventName === "schedule" || isWatchdogDispatch;
+            if (!shouldCheckDuplicate) {
+              core.info("普通手动触发，允许重新生成当天内容。");
               core.setOutput("should_run", "true");
               return;
             }
