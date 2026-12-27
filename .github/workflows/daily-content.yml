@@ -2,8 +2,8 @@ name: Daily Content Generation
 
 on:
   schedule:
-    # 00:15 UTC = 08:15 China Standard Time
-    - cron: '15 0 * * *'
+    # 00:23 UTC = 08:23 China Standard Time
+    - cron: '23 0 * * *'
   workflow_dispatch:
     inputs:
       trigger_reason:
