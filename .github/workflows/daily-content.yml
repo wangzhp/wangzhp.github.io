@@ -7,6 +7,7 @@ on:
   workflow_dispatch:
 
 permissions:
+  actions: read
   contents: write
 
 concurrency:
@@ -17,7 +18,57 @@ concurrency:
   queue: max
 
 jobs:
+  guard:
+    runs-on: ubuntu-latest
+    outputs:
+      should_run: ${{ steps.check.outputs.should_run }}
+    steps:
+      - name: Prevent duplicate daily generation
+        id: check
+        uses: actions/github-script@v7
+        with:
+          script: |
+            // 手动触发（包括 watchdog 补跑）始终允许执行。
+            if (context.eventName !== "schedule") {
+              core.info("非定时触发，允许执行日报生成。");
+              core.setOutput("should_run", "true");
+              return;
+            }
+
+            // 按北京时间自然日判断，避免 UTC 日期边界造成误判。
+            const now = Date.now();
+            const cstNow = new Date(now + 8 * 60 * 60 * 1000);
+            const cstDay = cstNow.toISOString().slice(0, 10);
+            const dayStartUtc = Date.parse(cstDay + "T00:00:00+08:00");
+
+            const { data } = await github.rest.actions.listWorkflowRuns({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              workflow_id: "daily-content.yml",
+              per_page: 100
+            });
+
+            const previousSuccessfulRun = (data.workflow_runs || []).find(run =>
+              run.id !== context.runId &&
+              Date.parse(run.created_at) >= dayStartUtc &&
+              run.status === "completed" &&
+              run.conclusion === "success"
+            );
+
+            if (previousSuccessfulRun) {
+              core.notice(
+                `今天（${cstDay}）已经有成功的日报文章生成任务，跳过迟到或重复的定时触发。运行编号：${previousSuccessfulRun.id}`
+              );
+              core.setOutput("should_run", "false");
+              return;
+            }
+
+            core.info(`今天（${cstDay}）尚无成功的日报文章生成记录，允许执行。`);
+            core.setOutput("should_run", "true");
+
   daily:
+    needs: guard
+    if: needs.guard.outputs.should_run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
