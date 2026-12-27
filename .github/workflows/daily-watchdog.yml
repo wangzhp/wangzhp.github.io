@@ -117,7 +117,8 @@ jobs:
               owner: context.repo.owner,
               repo: context.repo.repo,
               workflow_id: workflowId,
-              ref: "main"
+              ref: "main",
+              inputs: { trigger_reason: "watchdog" }
             });
 
             core.notice("今天的日报/文章任务未成功运行，已自动补触发 Daily Content Generation。");
