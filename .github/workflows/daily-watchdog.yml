@@ -75,7 +75,8 @@ jobs:
               ["queued", "in_progress", "requested", "waiting", "pending"].includes(run.status)
             );
 
-            const retryRuns = retryResponse.data.workflow_runs || [];
+            const retryRuns = (retryResponse.data.workflow_runs || [])
+              .filter(run => Date.parse(run.created_at) >= dayStartUtc);
             const activeRetry = retryRuns.some(run =>
               ["queued", "in_progress", "requested", "waiting", "pending"].includes(run.status)
             );
