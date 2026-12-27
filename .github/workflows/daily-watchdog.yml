@@ -1,0 +1,133 @@
+name: Daily Content Watchdog
+
+on:
+  schedule:
+    # 每 10 分钟巡检一次，弥补 GitHub schedule 偶发延迟或漏触发。
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: read
+
+concurrency:
+  group: daily-content-watchdog
+  cancel-in-progress: false
+
+jobs:
+  monitor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check today's article generation and recover if missing
+        uses: actions/github-script@v7
+        env:
+          SERVERCHAN_SENDKEY: ${{ secrets.SERVERCHAN_SENDKEY }}
+        with:
+          script: |
+            const workflowId = "daily-content.yml";
+            const retryWorkflowId = "retry-failed.yml";
+            const graceMinutes = 30;
+            const dispatchCooldownMinutes = 20;
+            const maxDispatchesPerDay = 2;
+            const now = Date.now();
+
+            // 以北京时间自然日判断当天是否已生成，避免 UTC 日期切换造成误判。
+            const cstNow = new Date(now + 8 * 60 * 60 * 1000);
+            const cstDay = cstNow.toISOString().slice(0, 10);
+            const dayStartUtc = Date.parse(cstDay + "T00:00:00+08:00");
+            const scheduledAt = dayStartUtc + 15 * 60 * 1000;
+            const graceEndsAt = scheduledAt + graceMinutes * 60 * 1000;
+
+            if (now < graceEndsAt) {
+              core.info("尚未超过每日定时任务宽限时间，暂不补跑。");
+              return;
+            }
+
+            const [dailyResponse, retryResponse] = await Promise.all([
+              github.rest.actions.listWorkflowRuns({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                workflow_id: workflowId,
+                per_page: 100
+              }),
+              github.rest.actions.listWorkflowRuns({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                workflow_id: retryWorkflowId,
+                per_page: 100
+              })
+            ]);
+
+            const dailyRuns = (dailyResponse.data.workflow_runs || [])
+              .filter(run => Date.parse(run.created_at) >= dayStartUtc);
+
+            const successfulToday = dailyRuns.some(run =>
+              run.conclusion === "success" && run.status === "completed"
+            );
+
+            if (successfulToday) {
+              core.info("今天的日报和文章任务已经成功，无需补跑。");
+              return;
+            }
+
+            const activeDaily = dailyRuns.some(run =>
+              ["queued", "in_progress", "requested", "waiting", "pending"].includes(run.status)
+            );
+
+            const retryRuns = retryResponse.data.workflow_runs || [];
+            const activeRetry = retryRuns.some(run =>
+              ["queued", "in_progress", "requested", "waiting", "pending"].includes(run.status)
+            );
+
+            if (activeDaily || activeRetry) {
+              core.info("日报任务或失败重试任务正在运行，暂不重复触发。");
+              return;
+            }
+
+            const dispatches = dailyRuns
+              .filter(run => run.event === "workflow_dispatch")
+              .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+
+            const latestDispatch = dispatches[0];
+            if (latestDispatch &&
+                now - Date.parse(latestDispatch.created_at) < dispatchCooldownMinutes * 60 * 1000) {
+              core.info("最近一次补跑尚在冷却时间内，暂不重复触发。");
+              return;
+            }
+
+            if (dispatches.length >= maxDispatchesPerDay) {
+              core.warning("今天已达到自动补跑次数上限。");
+              const key = (process.env.SERVERCHAN_SENDKEY || "").trim();
+              if (key) {
+                await fetch("https://sctapi.ftqq.com/" + encodeURIComponent(key) + ".send", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/x-www-form-urlencoded" },
+                  body: new URLSearchParams({
+                    title: "今日公众号文章任务未成功",
+                    desp: "北京时间 " + cstDay + " 的日报/文章生成任务未检测到成功记录，且已达到每日自动补跑上限。请检查 GitHub Actions。"
+                  })
+                });
+              }
+              return;
+            }
+
+            await github.rest.actions.createWorkflowDispatch({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              workflow_id: workflowId,
+              ref: "main"
+            });
+
+            core.notice("今天的日报/文章任务未成功运行，已自动补触发 Daily Content Generation。");
+            const key = (process.env.SERVERCHAN_SENDKEY || "").trim();
+            if (key) {
+              await fetch("https://sctapi.ftqq.com/" + encodeURIComponent(key) + ".send", {
+                method: "POST",
+                headers: { "Content-Type": "application/x-www-form-urlencoded" },
+                body: new URLSearchParams({
+                  title: "日报文章任务已自动补跑",
+                  desp: "北京时间 " + cstDay + " 未检测到 08:15 定时任务成功记录，巡检程序已自动触发文章生成任务。"
+                })
+              });
+            }
