@@ -36,7 +36,8 @@ jobs:
             const cstNow = new Date(now + 8 * 60 * 60 * 1000);
             const cstDay = cstNow.toISOString().slice(0, 10);
             const dayStartUtc = Date.parse(cstDay + "T00:00:00+08:00");
-            const scheduledAt = dayStartUtc + 23 * 60 * 1000;
+            // 08:23 北京时间 = 当天北京时间 00:00 + 8 小时 23 分钟。
+            const scheduledAt = dayStartUtc + (8 * 60 + 23) * 60 * 1000;
             const graceEndsAt = scheduledAt + graceMinutes * 60 * 1000;
 
             if (now < graceEndsAt) {
