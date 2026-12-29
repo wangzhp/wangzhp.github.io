@@ -13,6 +13,7 @@ def run(match_id=None):
     latest = read("latest.json", {"matches": []})
     current = {m["id"]: m for m in latest.get("matches", [])}
     history = read("history.json", {"predictions": []})
+    history_by_id = {x.get("match_id"): x for x in history.get("predictions", [])}
     client = ApiFootballClient()
     analyzed = []
     for match in matches:
@@ -22,12 +23,12 @@ def run(match_id=None):
         item = {**enriched, "prediction": prediction, "ai": explain(enriched, prediction), "analyzed_at": now()}
         current[match["id"]] = item
         analyzed.append(item)
-        history.setdefault("predictions", []).append({"match_id": match["id"], "match_no": match["match_no"],
+        history_by_id[match["id"]] = {"match_id": match["id"], "match_no": match["match_no"],
             "home_team": match["home_team"], "away_team": match["away_team"], "kickoff": match["kickoff"],
-            "prediction": prediction, "analyzed_at": item["analyzed_at"]})
+            "prediction": prediction, "analyzed_at": item["analyzed_at"]}
     merged = sorted(current.values(), key=lambda x: x.get("kickoff", ""))
     write("latest.json", {"generated_at": now(), "match_count": len(merged), "matches": merged})
-    write("history.json", history)
+    write("history.json", {"predictions": list(history_by_id.values())})
     write("provider_status.json", {"api_football_enabled": client.enabled, "requests_used": client.calls,
           "request_limit": client.max_calls, "warnings": client.errors[-20:], "updated_at": now()})
     return len(analyzed)
