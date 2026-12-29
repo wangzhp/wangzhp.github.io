@@ -50,5 +50,6 @@ jobs:
           git add football/data
           if ! git diff --cached --quiet; then
             git commit -m "chore(football): update match analysis data"
+            git pull --rebase origin main
             git push
           fi
