@@ -20,7 +20,10 @@ def _odds_for(pool):
     if not isinstance(pool, dict):
         return {}
     result = {}
+    trends = {}
     for key, value in pool.items():
+        if key.endswith("f") and key[:-1] in pool:
+            trends[key[:-1]] = {"1": "up", "0": "flat", "-1": "down"}.get(str(value), "unknown")
         if key.endswith("f") or key in ("goalLine", "goalLineValue", "updateDate", "updateTime", "id"):
             continue
         try:
@@ -31,6 +34,8 @@ def _odds_for(pool):
             result[key] = odd
     if pool.get("goalLineValue") not in (None, ""):
         result["goalLine"] = float(pool["goalLineValue"])
+    if trends:
+        result["trends"] = trends
     if pool.get("updateTime"):
         result["updateTime"] = pool["updateTime"]
     return result
@@ -63,7 +68,7 @@ def _normalize_sporttery(payload):
                 "api_home_team_id": None, "api_away_team_id": None, "api_fixture_id": None,
                 "handicap": float(hhad.get("goalLine", 0) or 0), "status": status,
                 "odds": {"home": had.get("h"), "draw": had.get("d"), "away": had.get("a"),
-                         "source": "sporttery_official", "updated_at": had.get("updateTime")},
+                         "source": "sporttery_official", "updated_at": had.get("updateTime"), "trends": had.get("trends", {})},
                 "official_markets": pools,
                 "betting_single": bool(raw.get("bettingSingle")), "betting_all_up": bool(raw.get("bettingAllUp")),
                 "source": "sporttery_official",
