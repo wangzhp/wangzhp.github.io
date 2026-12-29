@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>赔率走势监控 · 足球竞彩 AI 分析助手</title><link rel="stylesheet" href="assets/football.css">
+<style>
+.odds-table{width:100%;border-collapse:collapse;background:#fff;border-radius:12px;overflow:hidden;margin:16px 0}.odds-table th,.odds-table td{padding:11px;border-bottom:1px solid var(--line);font-size:12px;text-align:left;white-space:nowrap}.odds-table th{background:#eef3fa}.up{color:#16845b}.down{color:#c04a4a}.flat{color:#718096}.odds-summary{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:20px 0}.odds-summary>div{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px}.odds-summary strong{display:block;font-size:22px;margin-top:5px}@media(max-width:720px){.table-wrap{overflow-x:auto}.odds-table{min-width:760px}.odds-summary{grid-template-columns:repeat(2,1fr)}}
+</style></head>
+<body>
+<header><div class="wrap"><span class="eyebrow">FOOTBALL INTELLIGENCE · ODDS MOVEMENT</span><h1>赔率走势监控</h1><p>按每次采集的赔率快照，观察主胜、平局、客胜价格变化。</p><div id="updated">正在读取赔率快照…</div></div></header>
+<main class="wrap">
+<div class="track-head"><a href="index.html">← 返回赛事分析</a><a href="data/odds_snapshots.json">查看原始快照 JSON</a></div>
+<div class="odds-summary" id="summary"></div>
+<p class="track-note">说明：只展示系统实际采集到的赔率快照；没有快照不代表赔率没有变化。不同来源的赔率不可直接混为同一盘口；变动幅度只作数据观察，不构成方向判断或投注建议。</p>
+<div class="table-wrap"><table class="odds-table"><thead><tr><th>竞彩编号</th><th>对阵</th><th>数据源</th><th>快照数</th><th>主胜</th><th>平局</th><th>客胜</th><th>最近变化</th><th>最近采集时间</th></tr></thead><tbody id="rows"></tbody></table></div>
+<footer>赔率历史仅在工作流实际运行且取得数据后持续累积。</footer>
+</main>
+<script>
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt=n=>n==null?"—":Number(n).toFixed(2);
+const time=s=>s?new Date(s).toLocaleString("zh-CN",{timeZone:"Asia/Shanghai"}):"—";
+function delta(a,b){if(a==null||b==null||!Number.isFinite(Number(a))||!Number.isFinite(Number(b))||Number(a)===0)return "—";const d=(Number(b)-Number(a))/Number(a)*100;const cls=d>0.05?"up":d< -0.05?"down":"flat";return '<span class="'+cls+'">'+(d>0?"↑":d<0?"↓":"→")+Math.abs(d).toFixed(1)+'%</span>'}
+async function load(){
+ try{
+  const r=await fetch("data/odds_snapshots.json?t="+Date.now());if(!r.ok)throw Error("no snapshots");
+  const all=await r.json(),groups=new Map();
+  (Array.isArray(all)?all:[]).forEach(x=>{const k=x.match_id||x.match_no;if(!groups.has(k))groups.set(k,[]);groups.get(k).push(x)});
+  const items=[...groups.values()].map(xs=>{xs.sort((a,b)=>String(a.captured_at).localeCompare(String(b.captured_at)));return {first:xs[0],last:xs[xs.length-1],count:xs.length}});
+  items.sort((a,b)=>String(b.last.captured_at).localeCompare(String(a.last.captured_at)));
+  document.querySelector("#updated").textContent="累计快照 "+all.length+" 条 · 覆盖赛事 "+items.length+" 场";
+  const changed=items.filter(x=>x.count>1).length;
+  document.querySelector("#summary").innerHTML=[["快照总数",all.length],["覆盖赛事",items.length],["有多次记录",changed]].map(x=>'<div><span class="muted">'+x[0]+'</span><strong>'+x[1]+'</strong></div>').join("");
+  document.querySelector("#rows").innerHTML=items.length?items.slice(0,100).map(x=>{
+   const a=x.first.official_odds||x.first.sina_odds||{},b=x.last.official_odds||x.last.sina_odds||{};
+   const source=b.source||a.source||"未知";
+   const sameSource=(a.source||"") === (b.source||"");
+   const moves=sameSource?["home","draw","away"].map(k=>delta(a[k],b[k])).join(" · "):"来源变化，不作跨源比较";
+   return '<tr><td>'+esc(x.last.match_no)+'</td><td>'+esc(x.last.home_team)+' vs '+esc(x.last.away_team)+'</td><td>'+esc(source)+'</td><td>'+x.count+'</td><td>'+fmt(b.home)+' '+(x.count>1&&sameSource?delta(a.home,b.home):"")+'</td><td>'+fmt(b.draw)+' '+(x.count>1&&sameSource?delta(a.draw,b.draw):"")+'</td><td>'+fmt(b.away)+' '+(x.count>1&&sameSource?delta(a.away,b.away):"")+'</td><td>'+moves+'</td><td>'+time(x.last.captured_at)+'</td></tr>';
+  }).join(""):'<tr><td colspan="9">暂无赔率快照；启用数据源并运行分析任务后会自动累积。</td></tr>';
+ }catch(e){document.querySelector("#updated").textContent="赔率快照暂不可用。"}
+}
+load();
+</script></body></html>

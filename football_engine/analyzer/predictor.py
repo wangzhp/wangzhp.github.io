@@ -74,9 +74,11 @@ def analyze(match):
     result.update(_markets(home_xg, away_xg, match.get("handicap", 0)))
     official_market = _market_probabilities(match.get("odds"))
     external_market = _market_probabilities(_provider_odds(features.get("market_odds")))
+    sina_market = _market_probabilities(features.get("sina_odds"))
     result["official_market_probabilities"] = official_market
     result["external_market_probabilities"] = external_market
-    result["market_probabilities"] = official_market or external_market
+    result["sina_market_probabilities"] = sina_market
+    result["market_probabilities"] = official_market or sina_market or external_market
     if official_market and external_market:
         result["market_probability_gap"] = {k: official_market[k] - external_market[k] for k in ("home", "draw", "away")}
     result["confidence"] = "medium" if features.get("features_verified") else "low"

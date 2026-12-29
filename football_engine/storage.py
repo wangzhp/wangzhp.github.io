@@ -20,3 +20,11 @@ def write(name, value):
 
 def now():
     return datetime.now(timezone.utc).isoformat()
+
+def append_snapshot(name, item, max_items=5000):
+    """Append an immutable snapshot, retaining a bounded history."""
+    rows = read(name, [])
+    if not isinstance(rows, list):
+        rows = []
+    rows.append(item)
+    write(name, rows[-max_items:])
