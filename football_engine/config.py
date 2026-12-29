@@ -8,4 +8,7 @@ OFFICIAL_URL = os.getenv("FOOTBALL_OFFICIAL_JSON_URL", "").strip()
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "").strip()
 OPENAI_BASE_URL = (os.getenv("OPENAI_BASE_URL", "").strip() or "https://api.openai.com/v1").rstrip("/")
 OPENAI_MODEL = os.getenv("OPENAI_MODEL", "").strip() or "gpt-4.1-mini"
+API_FOOTBALL_KEY = os.getenv("API_FOOTBALL_KEY", "").strip()
+API_FOOTBALL_BASE = os.getenv("API_FOOTBALL_BASE", "https://v3.football.api-sports.io").rstrip("/")
+API_FOOTBALL_MAX_CALLS = max(1, int(os.getenv("API_FOOTBALL_MAX_CALLS", "75")))
 MAX_GOALS = int(os.getenv("FOOTBALL_MAX_GOALS", "8"))
