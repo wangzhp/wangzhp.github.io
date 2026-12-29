@@ -13,7 +13,11 @@
 
 ## 数据源说明（重要）
 ### 1. 官方竞彩赛事
-目前没有在代码中伪造竞彩网未公开/未验证的接口。官方赛事列表通过 `football/input/official_matches.json` 导入，或配置 Secret `FOOTBALL_OFFICIAL_JSON_URL` 指向你有权使用的 JSON 数据服务。数据每条记录必须包含 `source: "sporttery_official"`，否则拒绝作为官方赛事。官方赛程页面可在竞彩网核验：https://www.sporttery.cn/ 。
+已增加可选的竞彩网页面 JSON 上游适配器，读取竞彩网移动端赔率计算器使用的接口：`https://webapi.sporttery.cn/gateway/jc/football/getMatchCalculatorV1.qry`，请求玩法 `hhad,had,crs,ttg,hafu`。该接口没有正式公开 API 文档，可能变更或拒绝自动化访问；遇到 403/567 等错误时程序直接失败，不使用代理绕过限制。也可通过 `football/input/official_matches.json` 导入，或用 `FOOTBALL_OFFICIAL_JSON_URL` 提供你有权使用的 JSON 数据源。
+
+默认关闭自动读取。若已确认使用方式符合竞彩网条款及数据使用要求，在仓库 Settings -> Secrets and variables -> Actions -> Variables 中新增 `FOOTBALL_SPORTTERY_AUTO_FETCH=true`。
+
+注意：赛程、赔率、赛果及其知识产权归数据权利人所有。GitHub Pages 是公开网站，公开展示/再分发原始赛事与赔率前，应确认相应授权或使用条款。工具不代表官方背书。
 
 ### 2. API-Football（可选）
 在仓库 Settings -> Secrets and variables -> Actions -> New repository secret 中新增：
@@ -25,7 +29,7 @@
 - `OPENAI_BASE_URL`：默认 `https://api.openai.com/v1`。
 - `OPENAI_MODEL`：默认 `gpt-4.1-mini`。
 
-API-Football 数据需在官方赛事 JSON 中配置对应的 `home_team_id`、`away_team_id` 和可选 `api_fixture_id`。球队 ID 和 fixture ID 必须来自 API-Football，不能使用竞彩编号代替。免费方案当前标示 100 requests/day；本项目默认将单次运行上限设为 75，并对球队历史、伤停、首发和赔率数据做本地缓存。具体配额以服务商账户页面为准。
+API-Football 数据需在官方赛事 JSON 中配置对应的 `api_home_team_id`、`api_away_team_id` 和可选 `api_fixture_id`。球队 ID 和 fixture ID 必须来自 API-Football；竞彩网自身的球队 ID 不能混用。免费方案当前标示 100 requests/day；本项目默认将单次运行上限设为 75，并对球队历史、伤停、首发和赔率数据做本地缓存。具体配额以服务商账户页面为准。
 
 注意：API-Football 的近期进失球均值只是进球期望的简化估计，不是供应商 xG。若没有可验证数据，模型会降级到基线并标记低置信度。
 
@@ -45,8 +49,8 @@ API-Football 数据需在官方赛事 JSON 中配置对应的 `home_team_id`、`
     "kickoff": "2026-12-30T20:00:00+08:00",
     "home_team": "主队",
     "away_team": "客队",
-    "home_team_id": 33,
-    "away_team_id": 34,
+    "api_home_team_id": 33,
+    "api_away_team_id": 34,
     "api_fixture_id": 123456,
     "handicap": -1,
     "status": "OPEN",
@@ -71,7 +75,7 @@ python -m unittest discover -s tests
 ```
 
 ## 当前限制
-- 竞彩网自动抓取适配器尚未完成：官方页面可核验赛事，但没有确认稳定、公开、可合法自动调用的数据接口，因此当前不绕过验证去猜测隐藏接口。
+- 竞彩网自动读取依赖未公开文档的页面 JSON 上游，默认关闭；可用性、访问限制及再分发权限均需用户自行确认。数据中心可能收到 403/567，工作流不会绕过 WAF。
 - API-Football 的赛事覆盖、伤停、首发和赔率依联赛而异，部分赛事可能没有数据。
 - 竞彩官方奖金与第三方 bookmaker 十进制赔率是不同口径，不混合计算。
 - 模型是概率估计，不保证命中或盈利，仅供数据研究与理性分析。
