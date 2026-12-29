@@ -18,3 +18,5 @@ API_FOOTBALL_FETCH_ODDS = os.getenv("API_FOOTBALL_FETCH_ODDS", "false").lower() 
 MAX_GOALS = int(os.getenv("FOOTBALL_MAX_GOALS", "8"))
 FOOTBALL_MARKET_WEIGHT = max(0.0, min(1.0, float(os.getenv("FOOTBALL_MARKET_WEIGHT", "0.50"))))
 FOOTBALL_MIN_EV = max(-0.99, float(os.getenv("FOOTBALL_MIN_EV", "0.03")))
+
+SINA_ENABLED = os.getenv("FOOTBALL_SINA_ENABLED", "false").lower() in ("1", "true", "yes")
