@@ -3,7 +3,8 @@ import json
 import time
 import urllib.parse
 import urllib.request
-from football_engine.config import API_FOOTBALL_KEY, API_FOOTBALL_BASE, API_FOOTBALL_MAX_CALLS, DATA_DIR
+from datetime import datetime
+from football_engine.config import API_FOOTBALL_KEY, API_FOOTBALL_BASE, API_FOOTBALL_MAX_CALLS, API_FOOTBALL_FETCH_ODDS, DATA_DIR
 
 class ApiFootballClient:
     def __init__(self):
@@ -121,10 +122,23 @@ def enrich_match(match, client):
         details["home_goal_expectation"] = max(0.2, min(3.5, home_attack * 0.55 + away_defence * 0.45))
         details["away_goal_expectation"] = max(0.2, min(3.5, away_attack * 0.55 + home_defence * 0.45))
     fixture_id = match.get("api_fixture_id")
+    if not fixture_id:
+        try:
+            match_date = datetime.fromisoformat(match["kickoff"]).strftime("%Y-%m-%d")
+            day_fixtures = client.get("fixtures", {"date": match_date, "timezone": "Asia/Shanghai"}, ttl_seconds=21600)
+            for item in day_fixtures or []:
+                teams = item.get("teams", {})
+                if str((teams.get("home") or {}).get("id")) == str(home_id) and str((teams.get("away") or {}).get("id")) == str(away_id):
+                    fixture_id = item.get("fixture", {}).get("id")
+                    break
+        except (ValueError, KeyError, TypeError):
+            fixture_id = None
+    details["api_fixture_id"] = fixture_id
     if fixture_id:
         details["injuries"] = _compact_injuries(client.get("injuries", {"fixture": fixture_id}, ttl_seconds=1800))
         details["lineups"] = _compact_lineups(client.get("fixtures/lineups", {"fixture": fixture_id}, ttl_seconds=600))
-        details["market_odds"] = _compact_odds(client.get("odds", {"fixture": fixture_id}, ttl_seconds=1800))
+        if API_FOOTBALL_FETCH_ODDS:
+            details["market_odds"] = _compact_odds(client.get("odds", {"fixture": fixture_id}, ttl_seconds=1800))
     details["request_count"] = client.calls
     if client.errors:
         details["provider_warnings"] = client.errors[-5:]
