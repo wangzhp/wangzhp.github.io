@@ -7,6 +7,9 @@ def _available_odds(match, features):
     odds = match.get("odds") or {}
     if all(odds.get(k) not in (None, "") for k in ("home", "draw", "away")):
         return {k: odds.get(k) for k in ("home", "draw", "away")}, odds.get("source", "official")
+    sina_odds = features.get("sina_odds")
+    if isinstance(sina_odds, dict) and all(sina_odds.get(k) not in (None, "") for k in ("home", "draw", "away")):
+        return {k: sina_odds.get(k) for k in ("home", "draw", "away")}, sina_odds.get("source", "sina")
     for bookmaker in features.get("market_odds") or []:
         market = str(bookmaker.get("market", "")).lower()
         if "match winner" not in market and "1x2" not in market:
