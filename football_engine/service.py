@@ -11,7 +11,7 @@ def run(match_id=None):
         if not matches:
             raise ValueError(f"未找到官方赛事 ID: {match_id}")
     latest = read("latest.json", {"matches": []})
-    current = {m["id"]: m for m in latest.get("matches", [])}
+    current = {m["id"]: m for m in latest.get("matches", [])} if match_id else {}
     history = read("history.json", {"predictions": []})
     history_by_id = {x.get("match_id"): x for x in history.get("predictions", [])}
     client = ApiFootballClient()
@@ -23,9 +23,14 @@ def run(match_id=None):
         item = {**enriched, "prediction": prediction, "ai": explain(enriched, prediction), "analyzed_at": now()}
         current[match["id"]] = item
         analyzed.append(item)
-        history_by_id[match["id"]] = {"match_id": match["id"], "match_no": match["match_no"],
-            "home_team": match["home_team"], "away_team": match["away_team"], "kickoff": match["kickoff"],
-            "prediction": prediction, "analyzed_at": item["analyzed_at"]}
+        previous = history_by_id.get(match["id"], {})
+        history_by_id[match["id"]] = {
+            "match_id": match["id"], "match_no": match["match_no"],
+            "home_team": match["home_team"], "away_team": match["away_team"],
+            "kickoff": match["kickoff"], "prediction": prediction,
+            "result": match.get("result") or previous.get("result"),
+            "analyzed_at": item["analyzed_at"]
+        }
     merged = sorted(current.values(), key=lambda x: x.get("kickoff", ""))
     write("latest.json", {"generated_at": now(), "match_count": len(merged), "matches": merged})
     write("history.json", {"predictions": list(history_by_id.values())})
