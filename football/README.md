@@ -28,15 +28,17 @@
 可选 Variables：
 - `OPENAI_BASE_URL`：默认 `https://api.openai.com/v1`。
 - `OPENAI_MODEL`：默认 `gpt-4.1-mini`。
+- `FOOTBALL_SPORTTERY_AUTO_FETCH`：设为 `true` 才启用竞彩网自动读取。
+- `API_FOOTBALL_FETCH_ODDS`：可选设为 `true` 拉取第三方赔率，会增加 API 请求量；默认关闭。
 
-API-Football 数据需在官方赛事 JSON 中配置对应的 `api_home_team_id`、`api_away_team_id` 和可选 `api_fixture_id`。球队 ID 和 fixture ID 必须来自 API-Football；竞彩网自身的球队 ID 不能混用。免费方案当前标示 100 requests/day；本项目默认将单次运行上限设为 75，并对球队历史、伤停、首发和赔率数据做本地缓存。具体配额以服务商账户页面为准。
+API-Football 数据需在官方赛事 JSON 中配置对应的 `api_home_team_id`、`api_away_team_id` 和可选 `api_fixture_id`。球队 ID 和 fixture ID 必须来自 API-Football；竞彩网自身的球队 ID 不能混用。免费方案当前标示 100 requests/day；本项目默认将单次运行上限设为 95，并对球队历史、伤停、首发和赔率数据做本地缓存。具体配额以服务商账户页面为准。
 
 注意：API-Football 的近期进失球均值只是进球期望的简化估计，不是供应商 xG。若没有可验证数据，模型会降级到基线并标记低置信度。
 
 ## 官方赛事 JSON 格式
-复制 `football/input/official_matches.example.json` 为 `official_matches.json` 后填入真实数据。字段：
+复制 `football/input/official_matches.example.json` 为 `official_matches.json` 后填入真实数据。若使用自动竞彩网接口，可复制 `football/input/api_team_mapping.example.json` 为 `api_team_mapping.json`，按 API-Football 的球队 ID 建立中文队名映射；这一步是 API-Football 增强数据所需，不能把竞彩网自己的球队 ID 当作 API-Football ID。字段：
 - 必填：`id`、`match_no`、`league`、`kickoff`、`home_team`、`away_team`、`source`。
-- 可选：`handicap`（主队让球，主队受让为正、让球为负）、`odds`（十进制赔率 home/draw/away）、`home_team_id`、`away_team_id`、`api_fixture_id`、`result`。
+- 可选：`handicap`（主队让球，主队受让为正、让球为负）、`odds`（十进制赔率 home/draw/away）、`api_home_team_id`、`api_away_team_id`、`api_fixture_id`、`result`。
 - `result` 格式：`{"home": 2, "away": 1}`，仅赛果已核验后录入。
 
 示例：
@@ -61,8 +63,11 @@ API-Football 数据需在官方赛事 JSON 中配置对应的 `api_home_team_id`
 ```
 示例中的 ID 仅用于说明字段结构，必须替换为实际匹配值。
 
+## 赛后结果复盘
+将 `football/input/results.example.json` 复制为 `results.json`，按竞彩网赛事 ID 填入核验后的全场比分，然后运行 `python scripts/football_review.py`。历史预测保存在 `football/data/history.json`，每日全量刷新不会清空历史记录。
+
 ## 定时与手动执行
-- 每天北京时间 09:15 自动运行（GitHub Actions 可能延迟）。
+- 每天北京时间 09:15 自动运行（GitHub Actions 可能延迟），运行环境使用仓库现有 Windows Self-hosted Runner，以避免部分数据中心出口被上游拒绝。
 - Actions -> Football AI Analysis -> Run workflow。
 - 输入 `match_id` 可单场复算；留空分析导入的全部官方赛事。
 
