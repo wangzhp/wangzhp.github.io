@@ -40,6 +40,12 @@ def _odds_for(pool):
         result["updateTime"] = pool["updateTime"]
     return result
 
+def _as_bool(value):
+    if isinstance(value, bool):
+        return value
+    return str(value).strip().lower() in ("1", "true", "yes", "y", "selling", "sale")
+
+
 def _normalize_sporttery(payload):
     if payload.get("success") is False or not isinstance(payload.get("value"), dict):
         raise ValueError("竞彩网接口返回失败或数据结构不匹配: " + str(payload.get("errorMessage", "")))
@@ -47,34 +53,49 @@ def _normalize_sporttery(payload):
     if not isinstance(groups, list):
         raise ValueError("竞彩网 matchInfoList 不是数组")
     matches = []
+    weekday_map = {"周一": 0, "周二": 1, "周三": 2, "周四": 3, "周五": 4, "周六": 5, "周日": 6}
     for group in groups:
+        business_date = str(group.get("businessDate") or "")
         for raw in group.get("subMatchList", []):
-            match_id = raw.get("matchId")
-            match_date, match_time = raw.get("matchDate"), raw.get("matchTime")
-            if not all((match_id, raw.get("matchNumStr"), raw.get("leagueAllName"),
-                        raw.get("homeTeamAllName"), raw.get("awayTeamAllName"), match_date, match_time)):
+            match_no = str(raw.get("matchNumStr") or raw.get("matchNum") or "")
+            league = raw.get("leagueAllName") or raw.get("leagueAbbName") or raw.get("leagueName") or ""
+            home = raw.get("homeTeamAllName") or raw.get("homeTeamAbbName") or raw.get("homeTeamName") or ""
+            away = raw.get("awayTeamAllName") or raw.get("awayTeamAbbName") or raw.get("awayTeamName") or ""
+            match_date = str(raw.get("matchDate") or business_date)
+            match_time = str(raw.get("matchTime") or "")
+            if not all((match_no, league, home, away, match_date)):
                 continue
+            try:
+                base_date = datetime.strptime(business_date, "%Y-%m-%d").date() if business_date else datetime.strptime(match_date, "%Y-%m-%d").date()
+                for weekday, weekday_num in weekday_map.items():
+                    if weekday in match_no:
+                        match_date_for_id = (base_date + timedelta(days=(weekday_num - base_date.weekday()) % 7)).isoformat()
+                        break
+                else:
+                    match_date_for_id = match_date
+            except ValueError:
+                match_date_for_id = match_date
+            match_id = raw.get("matchId") or raw.get("tiCaiId") or f"{match_date_for_id}_{match_no}"
             pools = {name: _odds_for(raw.get(name)) for name in ("had", "hhad", "crs", "ttg", "hafu")}
-            had = pools["had"]
-            hhad = pools["hhad"]
-            status_raw = str(raw.get("matchStatus", "")).lower()
-            status = "OPEN" if status_raw in ("selling", "sale", "1") else "CLOSED" if status_raw in ("closed", "stop", "停售", "2") else status_raw.upper() or "UNKNOWN"
+            had, hhad = pools["had"], pools["hhad"]
+            status_raw = str(raw.get("matchStatus") or raw.get("showSellStatus") or "").strip().lower()
+            status = "OPEN" if status_raw in ("selling", "sale", "1", "true", "在售", "销售中") else "CLOSED" if status_raw in ("closed", "stop", "停售", "2", "0") else status_raw.upper() or "UNKNOWN"
             matches.append({
-                "id": str(match_id), "sporttery_match_id": str(match_id),
-                "match_no": str(raw["matchNumStr"]), "league": str(raw["leagueAllName"]),
-                "kickoff": str(match_date) + "T" + str(match_time) + "+08:00",
-                "home_team": str(raw["homeTeamAllName"]), "away_team": str(raw["awayTeamAllName"]),
+                "id": str(match_id), "sporttery_match_id": str(raw.get("tiCaiId") or raw.get("matchId") or match_id),
+                "match_no": match_no, "league": str(league),
+                "kickoff": match_date + ("T" + match_time if match_time else "T00:00:00") + "+08:00",
+                "home_team": str(home), "away_team": str(away),
                 "sporttery_home_team_id": raw.get("homeTeamId"), "sporttery_away_team_id": raw.get("awayTeamId"),
                 "api_home_team_id": None, "api_away_team_id": None, "api_fixture_id": None,
                 "handicap": float(hhad.get("goalLine", 0) or 0), "status": status,
                 "odds": {"home": had.get("h"), "draw": had.get("d"), "away": had.get("a"),
                          "source": "sporttery_official", "updated_at": had.get("updateTime"), "trends": had.get("trends", {})},
                 "official_markets": pools,
-                "betting_single": bool(raw.get("bettingSingle")), "betting_all_up": bool(raw.get("bettingAllUp")),
+                "betting_single": _as_bool(raw.get("bettingSingle") if raw.get("bettingSingle") is not None else had.get("single")),
+                "betting_all_up": _as_bool(raw.get("bettingAllUp")),
                 "source": "sporttery_official",
-                "source_url": "https://m.sporttery.cn/mjc/jsq/zqspf/",
-                "data_quality": "live_official_api",
-                "result": None
+                "source_url": "https://www.sporttery.cn/",
+                "data_quality": "live_official_api", "result": None
             })
     return matches
 
@@ -83,7 +104,7 @@ def load_matches():
         payload = _load_url(OFFICIAL_URL)
         rows = payload if isinstance(payload, list) else payload.get("matches", [])
     elif SPORTTERY_AUTO_FETCH:
-        query = urllib.parse.urlencode({"poolCode": "hhad,had,crs,ttg,hafu", "channel": "c"})
+        query = urllib.parse.urlencode({"channel": "c"})
         payload = _load_url(SPORTTERY_API_URL + "?" + query, official=True)
         rows = _normalize_sporttery(payload)
     elif INPUT_FILE.exists():
