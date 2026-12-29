@@ -30,6 +30,7 @@
 - `OPENAI_MODEL`：默认 `gpt-4.1-mini`。
 - `FOOTBALL_SPORTTERY_AUTO_FETCH`：设为 `true` 才启用竞彩网自动读取。
 - `API_FOOTBALL_FETCH_ODDS`：可选设为 `true` 拉取第三方赔率，会增加 API 请求量；默认关闭。
+- `FOOTBALL_SINA_ENABLED`：可选设为 `true` 启用新浪竞彩 JSON 作为非官方辅助赔率/已开奖比分来源；默认关闭。新浪数据不替代官方竞彩赛事清单和官方赔率，只有赛事编号或主客队精确匹配时才使用。该接口无稳定性或授权保证，启用前需自行核对服务条款和数据使用权限。
 
 API-Football 数据需在官方赛事 JSON 中配置对应的 `api_home_team_id`、`api_away_team_id` 和可选 `api_fixture_id`。球队 ID 和 fixture ID 必须来自 API-Football；竞彩网自身的球队 ID 不能混用。免费方案当前标示 100 requests/day；本项目默认将单次运行上限设为 95，并对球队历史、伤停、首发和赔率数据做本地缓存。具体配额以服务商账户页面为准。
 
@@ -90,6 +91,7 @@ python -m unittest discover -s tests
 - 原始泊松概率、去水市场概率、融合概率分开保存和展示；默认市场权重 50%，模型权重 50%，仅作为可配置的研究基线，不代表最优权重。
 - EV 以当前可用十进制赔率和融合概率计算，默认信号门槛 3%；信号只标记为“未经样本外验证”，不会自动下单。
 - 风险标记：低数据置信度、市场缺失、模型/市场分歧、平局概率偏高、赔率缺失、无正 EV 信号。
+- 可选新浪适配器读取 `https://mix.lottery.sina.com.cn/gateway/index/entry`（`cat1=jczqMatches`），按竞彩编号/主客队精确匹配，支持胜平负赔率和已开奖比分；缓存 15 分钟，失败会记录告警，不会阻断官方数据。
 - 赔率历史快照追加写入 `football/data/odds_snapshots.json`，最多保留最近 5000 条。
 - 每场决策生成 SHA-256 摘要，记录概率、赔率、有效权重和风险标记，便于追溯。
 - 复盘分别统计纯模型、市场基准和融合结果的方向命中率、Brier Score、Log Loss，并按融合概率分层。
