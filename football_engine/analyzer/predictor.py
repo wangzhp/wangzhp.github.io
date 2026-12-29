@@ -47,6 +47,25 @@ def _markets(home_xg, away_xg, handicap):
             "over_under_25": {"over": sum(v for k, v in total.items() if int(k) >= 3) / mass,
                               "under": sum(v for k, v in total.items() if int(k) <= 2) / mass}}
 
+def _provider_odds(market_odds):
+    for bookmaker in market_odds or []:
+        market_name = str(bookmaker.get("market", "")).lower()
+        if "match winner" not in market_name and "1x2" not in market_name:
+            continue
+        found = {}
+        for item in bookmaker.get("values", []):
+            label = str(item.get("value", "")).lower()
+            key = "home" if label in ("home", "1") else "draw" if label in ("draw", "x") else "away" if label in ("away", "2") else None
+            if key:
+                try:
+                    found[key] = float(item.get("odd"))
+                except (TypeError, ValueError):
+                    pass
+        if len(found) == 3:
+            found["source"] = bookmaker.get("bookmaker", "API-Football")
+            return found
+    return None
+
 def analyze(match):
     features = match.get("features") or {}
     home_xg = float(features.get("home_xg") or match.get("home_xg") or 1.45)
@@ -54,8 +73,8 @@ def analyze(match):
     result = predict(home_xg, away_xg)
     result.update(_markets(home_xg, away_xg, match.get("handicap", 0)))
     market = _market_probabilities(match.get("odds"))
-    if market is None and isinstance(features.get("market_odds"), dict):
-        market = _market_probabilities(features["market_odds"])
+    if market is None:
+        market = _market_probabilities(_provider_odds(features.get("market_odds")))
     result["market_probabilities"] = market
     result["confidence"] = "medium" if features.get("features_verified") else "low"
     result["model_version"] = "poisson-form-v2"
