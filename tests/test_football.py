@@ -2,7 +2,7 @@ import unittest
 from football_engine.analyzer.poisson import predict
 from football_engine.analyzer.predictor import analyze, _market_probabilities, _provider_odds
 from football_engine.sources.api_football import _team_form, _head_to_head
-from football_engine.sources.official import _normalize_sporttery, _odds_for
+from football_engine.sources.official import _normalize_sporttery, _normalize_sporttery_results, _odds_for
 
 class ProbabilityTests(unittest.TestCase):
     def test_outcomes_sum_to_one(self):
@@ -54,6 +54,17 @@ class ProbabilityTests(unittest.TestCase):
         self.assertEqual(rows[0]["odds"]["home"], 2.1)
         self.assertEqual(rows[0]["handicap"], -1)
         self.assertIn("crs", rows[0]["official_markets"])
+
+    def test_official_settled_result_payload(self):
+        payload = {"value": {"matchResultList": [
+            {"matchNumStr": "周二001", "homeScore": "2", "awayScore": "1"},
+            {"matchNumStr": "周二002", "homeScore": "", "awayScore": ""}
+        ]}}
+        results = _normalize_sporttery_results(payload)
+        self.assertEqual(results["周二001"]["home"], 2)
+        self.assertEqual(results["周二001"]["away"], 1)
+        self.assertTrue(results["周二001"]["verified"])
+        self.assertNotIn("周二002", results)
 
     def test_official_unified_payload_without_pool_code_schema(self):
         payload = {"success": True, "value": {"matchInfoList": [{
