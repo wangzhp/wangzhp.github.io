@@ -88,7 +88,7 @@ def analyze(match):
         result["risk_notes"].append("暂无已核验首发阵容，临场阵容影响未纳入。")
     if not features.get("injuries"):
         result["risk_notes"].append("暂无已核验伤停数据，伤停影响未纳入。")
-    if market is None:
+    if not (official_market or external_market):
         result["risk_notes"].append("暂无可用的1X2十进制赔率，未计算市场去水概率。")
     result["recommendation"] = "仅供概率研究，不构成投注建议；低置信度赛事建议谨慎解读。"
     return result
