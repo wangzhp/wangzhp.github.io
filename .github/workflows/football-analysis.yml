@@ -37,22 +37,49 @@ jobs:
           git config --global http.lowSpeedLimit 1000
           git config --global http.lowSpeedTime 60
 
-          $connected = $false
-          for ($attempt = 1; $attempt -le 5; $attempt++) {
+          Write-Output "Checking DNS resolution for GitHub hosts..."
+          foreach ($hostName in @("github.com", "api.github.com", "raw.githubusercontent.com")) {
             try {
-              $response = Invoke-WebRequest -Uri "https://github.com/" -Method Head -TimeoutSec 15
-              if ($response.StatusCode -ge 200 -and $response.StatusCode -lt 500) {
-                $connected = $true
-                Write-Output "github.com HTTPS connectivity check passed (attempt $attempt)."
-                break
-              }
+              $addresses = [System.Net.Dns]::GetHostAddresses($hostName) | ForEach-Object { $_.IPAddressToString }
+              Write-Output "$hostName DNS: $($addresses -join ', ')"
             } catch {
-              Write-Warning "github.com HTTPS check failed on attempt $attempt"
+              Write-Warning "$hostName DNS failed: $($_.Exception.Message)"
+            }
+          }
+
+          if ($env:HTTPS_PROXY -or $env:HTTP_PROXY) {
+            Write-Output "HTTP(S) proxy environment variable is configured (value hidden)."
+          } else {
+            Write-Output "No HTTP(S)_PROXY environment variable is configured."
+          }
+
+          $curl = Get-Command curl.exe -ErrorAction SilentlyContinue
+          if (-not $curl) {
+            throw "curl.exe is unavailable on this Windows runner; install/enable Windows curl before retrying."
+          }
+
+          $connected = $false
+          $lastError = ""
+          for ($attempt = 1; $attempt -le 5; $attempt++) {
+            Write-Output "GitHub HTTPS connectivity attempt $attempt/5..."
+            $result = & curl.exe -I -L --connect-timeout 10 --max-time 25 --silent --show-error --output NUL --write-out "%{http_code}" "https://github.com/" 2>&1
+            $curlExit = $LASTEXITCODE
+            $detail = ($result | Out-String).Trim()
+            if ($curlExit -eq 0) {
+              Write-Output "github.com HTTPS check passed; HTTP status: $detail"
+              $connected = $true
+              break
+            }
+
+            $lastError = "curl exit=$curlExit; detail=$detail"
+            Write-Warning "github.com HTTPS check failed: $lastError"
+            if ($attempt -lt 5) {
               Start-Sleep -Seconds ([Math]::Min(10 * $attempt, 40))
             }
           }
+
           if (-not $connected) {
-            throw "Runner cannot establish HTTPS connectivity to github.com port 443 after 5 attempts. Check network, DNS, firewall, VPN/proxy and runner connectivity."
+            throw "Runner cannot reach https://github.com/ on TCP 443 after 5 attempts. $lastError. Check the Windows runner PC internet access, DNS, firewall/antivirus HTTPS inspection, VPN and proxy settings. This is a runner network issue; API keys and football analysis code have not run yet."
           }
       - uses: actions/checkout@v4
         with:
