@@ -92,7 +92,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          fetch-depth: 1
+          fetch-depth: 0
 
       - name: Setup Python
         uses: actions/setup-python@v5
@@ -127,13 +127,41 @@ jobs:
           done
           exit 1
 
-      - name: Commit generated daily content
-        uses: stefanzweifel/git-auto-commit-action@v5
-        with:
-          commit_message: "content: publish daily digest and AI article"
-          file_pattern: data/daily.json data/archive.json articles/*.md articles/*.html
-          commit_user_name: github-actions[bot]
-          commit_user_email: 41898282+github-actions[bot]@users.noreply.github.com
+      - name: Commit and push generated daily content with conflict retry
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add data/daily.json data/archive.json articles/*.md articles/*.html
+          if git diff --cached --quiet; then
+            echo "No generated content changes to commit."
+            exit 0
+          fi
+
+          git commit -m "content: publish daily digest and AI article"
+
+          for attempt in 1 2 3; do
+            echo "Push attempt ${attempt}/3"
+            git fetch origin main
+            if ! git rebase origin/main; then
+              echo "::error::Rebase conflict while integrating latest main; aborting safely."
+              git rebase --abort || true
+              exit 1
+            fi
+
+            if git push origin HEAD:main; then
+              echo "Generated content pushed successfully."
+              exit 0
+            fi
+
+            echo "Push rejected because main moved; retrying after refresh."
+            sleep $((attempt * 5))
+          done
+
+          echo "::error::Unable to push generated content after 3 attempts."
+          exit 1
 
       - name: Wait for GitHub Pages and send success notifications
         timeout-minutes: 8
