@@ -1,6 +1,8 @@
 from football_engine.sources.official import load_matches
 from football_engine.sources.api_football import ApiFootballClient, enrich_match
 from football_engine.analyzer.predictor import analyze
+from football_engine.analyzer.decision import build_decision
+from football_engine.analyzer.integrity import fingerprint
 from football_engine.ai import explain
 from football_engine.storage import read, write, now
 
@@ -14,26 +16,58 @@ def run(match_id=None):
     current = {m["id"]: m for m in latest.get("matches", [])} if match_id else {}
     history = read("history.json", {"predictions": []})
     history_by_id = {x.get("match_id"): x for x in history.get("predictions", [])}
+    snapshots = read("odds_snapshots.json", [])
+    if not isinstance(snapshots, list):
+        snapshots = []
     client = ApiFootballClient()
     analyzed = []
     for match in matches:
         features = enrich_match(match, client)
         enriched = {**match, "features": features}
         prediction = analyze(enriched)
-        item = {**enriched, "prediction": prediction, "ai": explain(enriched, prediction), "analyzed_at": now()}
+        decision = build_decision(enriched, prediction)
+        analyzed_at = now()
+        trace = {
+            "match_id": match["id"], "analyzed_at": analyzed_at,
+            "model_version": prediction.get("model_version"),
+            "model_probabilities": decision["model_probabilities"],
+            "market_probabilities": decision["market_probabilities"],
+            "final_probabilities": decision["final_probabilities"],
+            "effective_weights": decision["effective_weights"],
+            "odds": decision["odds"], "odds_source": decision["odds_source"],
+            "expected_value": decision["expected_value"],
+            "risk_flags": decision["risk_flags"],
+        }
+        decision["trace_hash"] = fingerprint(trace)
+        item = {
+            **enriched, "prediction": prediction, "decision": decision,
+            "ai": explain(enriched, prediction), "analyzed_at": analyzed_at,
+            "decision_trace": trace
+        }
         current[match["id"]] = item
         analyzed.append(item)
         previous = history_by_id.get(match["id"], {})
         history_by_id[match["id"]] = {
             "match_id": match["id"], "match_no": match["match_no"],
             "home_team": match["home_team"], "away_team": match["away_team"],
-            "kickoff": match["kickoff"], "prediction": prediction,
+            "league": match.get("league"), "kickoff": match["kickoff"],
+            "prediction": prediction, "decision": decision,
             "result": match.get("result") or previous.get("result"),
-            "analyzed_at": item["analyzed_at"]
+            "analyzed_at": analyzed_at
         }
+        if match.get("odds") or prediction.get("market_probabilities"):
+            snapshots.append({
+                "match_id": match["id"], "match_no": match.get("match_no"),
+                "home_team": match.get("home_team"), "away_team": match.get("away_team"),
+                "captured_at": analyzed_at, "official_odds": match.get("odds"),
+                "official_markets": match.get("official_markets"),
+                "market_probabilities": prediction.get("market_probabilities"),
+                "external_market_probabilities": prediction.get("external_market_probabilities"),
+            })
     merged = sorted(current.values(), key=lambda x: x.get("kickoff", ""))
     write("latest.json", {"generated_at": now(), "match_count": len(merged), "matches": merged})
     write("history.json", {"predictions": list(history_by_id.values())})
+    write("odds_snapshots.json", snapshots[-5000:])
     write("provider_status.json", {"api_football_enabled": client.enabled, "requests_used": client.calls,
           "request_limit": client.max_calls, "warnings": client.errors[-20:], "updated_at": now()})
     return len(analyzed)
