@@ -1,9 +1,11 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="description" content="竞彩足球赛事数据、概率模型与赛后复盘"><title>足球竞彩 AI 分析助手</title>
+<meta name="description" content="竞彩足球官方赛事、球队数据、概率模型与赛后复盘"><title>足球竞彩 AI 分析助手</title>
 <link rel="stylesheet" href="assets/football.css"></head><body>
-<header><div class="wrap"><span class="eyebrow">FOOTBALL INTELLIGENCE</span><h1>足球竞彩 AI 分析助手</h1><p>官方赛事 · 概率模型 · AI 解读 · 赛后复盘</p><div id="updated">正在加载数据…</div></div></header>
+<header><div class="wrap"><span class="eyebrow">FOOTBALL INTELLIGENCE · V2</span><h1>足球竞彩 AI 分析助手</h1><p>官方赛事 · 球队近期表现 · 赔率去水 · 多玩法概率 · AI 解读 · 模型复盘</p><div id="updated">正在加载数据…</div></div></header>
 <main class="wrap"><div class="toolbar"><input id="search" placeholder="搜索竞彩编号、联赛或球队"><select id="filter"><option value="all">全部赛事</option><option value="OPEN">开售赛事</option><option value="CLOSED">已停售</option></select></div>
-<div id="metrics" class="metrics"></div><h2>赛事分析</h2><p class="muted">仅展示经过官方来源标记和字段校验的竞彩赛事。</p><div id="matches" class="matches"><div class="empty">暂无赛事数据，等待导入官方赛事。</div></div>
-<section class="review"><h2>赛后复盘</h2><div id="stats" class="muted">暂无复盘数据</div></section>
-<footer>本工具仅供赛事数据研究与概率分析，不保证准确或盈利，请理性参与。</footer></main><script src="assets/football.js"></script></body></html>
+<div id="metrics" class="metrics"></div><section class="provider"><b>数据源状态</b><p id="provider" class="muted">正在读取数据源状态…</p></section>
+<h2>赛事分析</h2><p class="muted">概率来自统计模型；首发、伤停和赔率仅在数据源返回且完成匹配时展示。未取得的数据不会推测。</p>
+<div id="matches" class="matches"><div class="empty">暂无赛事数据，等待导入官方竞彩赛事。</div></div>
+<section class="review"><h2>赛后复盘与模型校准</h2><div id="stats" class="muted">暂无复盘数据</div></section>
+<footer>仅供赛事数据研究与概率分析，不保证准确或盈利。请理性参与。</footer></main><script src="assets/football.js"></script></body></html>
