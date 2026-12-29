@@ -1,8 +1,8 @@
 import unittest
 from football_engine.analyzer.poisson import predict
 from football_engine.analyzer.predictor import analyze, _market_probabilities, _provider_odds
-from football_engine.sources.api_football import _team_form
-from football_engine.sources.official import _normalize_sporttery
+from football_engine.sources.api_football import _team_form, _head_to_head
+from football_engine.sources.official import _normalize_sporttery, _odds_for
 
 class ProbabilityTests(unittest.TestCase):
     def test_outcomes_sum_to_one(self):
@@ -54,6 +54,19 @@ class ProbabilityTests(unittest.TestCase):
         self.assertEqual(rows[0]["odds"]["home"], 2.1)
         self.assertEqual(rows[0]["handicap"], -1)
         self.assertIn("crs", rows[0]["official_markets"])
+
+    def test_official_odds_trend_parser(self):
+        market = _odds_for({"h": "2.10", "hf": "1", "d": "3.20", "df": "0", "a": "3.40", "af": "-1", "updateTime": "12:30:00"})
+        self.assertEqual(market["trends"], {"h": "up", "d": "flat", "a": "down"})
+        self.assertEqual(market["h"], 2.1)
+
+    def test_head_to_head_from_recent_fixtures(self):
+        fixtures = [{"fixture": {"id": 9, "date": "2026-12-01"}, "teams": {
+            "home": {"id": 10, "name": "A"}, "away": {"id": 20, "name": "B"}},
+            "goals": {"home": 2, "away": 1}}]
+        rows = _head_to_head(fixtures, 10, 20)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["current_teams_result"], "W")
 
     def test_recent_form_parser(self):
         fixtures = [{"fixture": {"date": "2026-12-01"}, "teams": {"home": {"id": 10, "name": "A"}, "away": {"id": 20, "name": "B"}}, "goals": {"home": 2, "away": 1}}]
