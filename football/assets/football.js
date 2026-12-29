@@ -12,7 +12,14 @@ function render(){
   const hfs=Object.entries(p.half_full||{}).slice(0,5);
   const injury=(d.injuries||[]).map(x=>esc(x.team)+" · "+esc(x.player)+"（"+esc(x.reason||x.type||"情况待核实")+"）").join("；");
   const lineups=(d.lineups||[]).map(x=>esc(x.team)+" "+esc(x.formation||"")+"："+(x.start_xi||[]).map(p=>esc(p.name)).join("、")).join("<br>");
-  const odds=p.market_probabilities;
+  const odds=p.market_probabilities,external=p.external_market_probabilities,official=m.official_markets||{};
+  const poolLabels={had:"竞彩胜平负",hhad:"竞彩让球胜平负",ttg:"竞彩总进球",hafu:"竞彩半全场",crs:"竞彩比分"};
+  const officialHtml=Object.entries(official).map(([key,obj])=>{
+    const values=Object.entries(obj||{}).filter(([k,v])=>!["goalLine","updateTime"].includes(k)&&Number(v)>1);
+    if(!values.length)return "";
+    const shown=key==="crs"?values.sort((a,b)=>Number(a[1])-Number(b[1])).slice(0,5):values;
+    return '<br><b>'+poolLabels[key]+'：</b>'+shown.map(([k,v])=>esc(k)+' '+fmt(v)).join(' · ')+(obj.updateTime?'（'+esc(obj.updateTime)+'更新）':'');
+  }).join("");
   const form=(x)=>x?('近'+x.matches+'场 '+esc(x.last5)+'，场均进 '+fmt(x.goals_for_avg)+' / 失 '+fmt(x.goals_against_avg)):'暂无';
   return '<article class="match"><div class="match-top"><span>'+esc(m.match_no)+' · '+esc(m.league)+'</span><span>'+esc(new Date(m.kickoff).toLocaleString("zh-CN",{timeZone:"Asia/Shanghai"}))+'</span></div>'+
   '<h3>'+esc(m.home_team)+' VS '+esc(m.away_team)+'</h3><div class="tagline">状态：'+esc(m.status)+' · 模型置信度：'+esc(p.confidence||"未知")+' · 数据源：'+esc(d.provider||"未配置")+'</div>'+
@@ -24,7 +31,8 @@ function render(){
   '<div class="detail"><b>模型参考比分：</b>'+top.map(x=>esc(x.score)+'（'+pct(x.probability)+'）').join("、")+
   '<br><b>预期进球：</b>'+fmt(p.expected_goals?.home)+' : '+fmt(p.expected_goals?.away)+
   '<br><b>主队近期：</b>'+form(hf)+'<br><b>客队近期：</b>'+form(af)+
-  (odds?'<br><b>市场去水概率：</b>主 '+pct(odds.home)+' · 平 '+pct(odds.draw)+' · 客 '+pct(odds.away)+'（来源：'+esc(odds.source)+'）':'<br><b>市场赔率：</b>暂无可用数据')+
+  (odds?'<br><b>官方/参考去水概率：</b>主 '+pct(odds.home)+' · 平 '+pct(odds.draw)+' · 客 '+pct(odds.away)+'（来源：'+esc(odds.source)+'）':'<br><b>市场赔率：</b>暂无可用数据')+
+  (external?'<br><b>第三方市场概率：</b>主 '+pct(external.home)+' · 平 '+pct(external.draw)+' · 客 '+pct(external.away):'')+officialHtml+
   '<br><b>AI分析：</b>'+esc(a.summary||"未启用")+'</div>'+
   '<details><summary>查看伤停、首发和风险说明</summary><div class="detail"><b>伤停：</b>'+ (injury||"暂无已核验伤停数据")+
   '<br><b>首发：</b><br>'+(lineups||"暂无已公布首发")+
