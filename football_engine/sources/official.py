@@ -1,6 +1,7 @@
 import json
 import urllib.parse
 import urllib.request
+from datetime import datetime, timedelta
 from football_engine.config import INPUT_FILE, API_TEAM_MAPPING_FILE, OFFICIAL_URL, SPORTTERY_AUTO_FETCH, SPORTTERY_API_URL
 
 UA = ("Mozilla/5.0 (iPhone; CPU iPhone OS 16_0 like Mac OS X) AppleWebKit/605.1.15 "
