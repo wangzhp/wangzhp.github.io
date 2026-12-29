@@ -81,6 +81,29 @@ def _team_form(fixtures, team_id):
             "points_last5": sum(3 if x["result"] == "W" else 1 if x["result"] == "D" else 0 for x in last5),
             "recent": last5, "home": _venue_average(recent, "home"), "away": _venue_average(recent, "away")}
 
+def _head_to_head(fixtures, home_id, away_id):
+    rows = []
+    seen = set()
+    for item in fixtures or []:
+        fixture, teams, goals = item.get("fixture", {}), item.get("teams", {}), item.get("goals", {})
+        home, away = teams.get("home", {}), teams.get("away", {})
+        if {str(home.get("id")), str(away.get("id"))} != {str(home_id), str(away_id)}:
+            continue
+        if goals.get("home") is None or goals.get("away") is None:
+            continue
+        fixture_id = fixture.get("id")
+        if fixture_id in seen:
+            continue
+        seen.add(fixture_id)
+        is_home = str(home.get("id")) == str(home_id)
+        h, a = int(goals["home"]), int(goals["away"])
+        rows.append({"date": fixture.get("date"), "score": f"{h}:{a}",
+                     "home_team": home.get("name"), "away_team": away.get("name"),
+                     "home_team_is_current_home": is_home,
+                     "current_teams_result": "W" if (h > a if is_home else a > h) else "D" if h == a else "L"})
+    rows.sort(key=lambda x: x.get("date") or "", reverse=True)
+    return rows[:5]
+
 def _compact_injuries(rows):
     return [{"team": x.get("team", {}).get("name"), "player": x.get("player", {}).get("name"),
              "type": x.get("player", {}).get("type"), "reason": x.get("player", {}).get("reason")}
@@ -113,7 +136,8 @@ def enrich_match(match, client):
     away_rows = client.get("fixtures", {"team": away_id, "last": 10}, ttl_seconds=21600)
     home_form, away_form = _team_form(home_rows, home_id), _team_form(away_rows, away_id)
     details = {"provider": "api_football", "features_verified": bool(home_form and away_form),
-               "home_form": home_form, "away_form": away_form}
+               "home_form": home_form, "away_form": away_form,
+               "head_to_head": _head_to_head(home_rows, home_id, away_id)}
     if home_form and away_form:
         home_attack = (home_form["home"] or home_form)["goals_for_avg"]
         away_defence = (away_form["away"] or away_form)["goals_against_avg"]
