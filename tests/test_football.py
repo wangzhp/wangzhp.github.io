@@ -2,6 +2,7 @@ import unittest
 from football_engine.analyzer.poisson import predict
 from football_engine.analyzer.predictor import analyze, _market_probabilities, _provider_odds
 from football_engine.sources.api_football import _team_form
+from football_engine.sources.official import _normalize_sporttery
 
 class ProbabilityTests(unittest.TestCase):
     def test_outcomes_sum_to_one(self):
@@ -33,6 +34,26 @@ class ProbabilityTests(unittest.TestCase):
         p = analyze({})
         self.assertEqual(p["confidence"], "low")
         self.assertTrue(p["risk_notes"])
+
+    def test_official_sporttery_payload_parser(self):
+        payload = {"success": True, "value": {"matchInfoList": [{
+            "subMatchList": [{
+                "matchId": 998877, "matchNumStr": "周二001", "leagueAllName": "测试联赛",
+                "matchDate": "2026-12-30", "matchTime": "20:00:00",
+                "homeTeamAllName": "主队", "awayTeamAllName": "客队",
+                "homeTeamId": 101, "awayTeamId": 202, "matchStatus": "Selling",
+                "had": {"h": "2.10", "d": "3.20", "a": "3.40"},
+                "hhad": {"h": "3.10", "d": "3.20", "a": "2.10", "goalLineValue": "-1"},
+                "crs": {"s01s00": "7.00"}, "ttg": {"s2": "3.50"}, "hafu": {"hh": "2.50"}
+            }]
+        }]}}
+        rows = _normalize_sporttery(payload)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["status"], "OPEN")
+        self.assertEqual(rows[0]["match_no"], "周二001")
+        self.assertEqual(rows[0]["odds"]["home"], 2.1)
+        self.assertEqual(rows[0]["handicap"], -1)
+        self.assertIn("crs", rows[0]["official_markets"])
 
     def test_recent_form_parser(self):
         fixtures = [{"fixture": {"date": "2026-12-01"}, "teams": {"home": {"id": 10, "name": "A"}, "away": {"id": 20, "name": "B"}}, "goals": {"home": 2, "away": 1}}]
