@@ -4,6 +4,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 DATA_DIR = ROOT / "football" / "data"
 INPUT_FILE = ROOT / "football" / "input" / "official_matches.json"
+API_TEAM_MAPPING_FILE = ROOT / "football" / "input" / "api_team_mapping.json"
 OFFICIAL_URL = os.getenv("FOOTBALL_OFFICIAL_JSON_URL", "").strip()
 SPORTTERY_AUTO_FETCH = os.getenv("FOOTBALL_SPORTTERY_AUTO_FETCH", "false").lower() in ("1", "true", "yes")
 SPORTTERY_API_URL = "https://webapi.sporttery.cn/gateway/jc/football/getMatchCalculatorV1.qry"
