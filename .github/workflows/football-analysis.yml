@@ -29,7 +29,35 @@ jobs:
       OPENAI_BASE_URL: ${{ vars.OPENAI_BASE_URL }}
       OPENAI_MODEL: ${{ vars.OPENAI_MODEL }}
     steps:
+      # Improve HTTPS stability on the existing Windows self-hosted runner.
+      - name: Prepare GitHub network connection
+        shell: pwsh
+        run: |
+          git config --global http.version HTTP/1.1
+          git config --global http.lowSpeedLimit 1000
+          git config --global http.lowSpeedTime 60
+
+          $connected = $false
+          for ($attempt = 1; $attempt -le 5; $attempt++) {
+            try {
+              $response = Invoke-WebRequest -Uri "https://github.com/" -Method Head -TimeoutSec 15
+              if ($response.StatusCode -ge 200 -and $response.StatusCode -lt 500) {
+                $connected = $true
+                Write-Output "github.com HTTPS connectivity check passed (attempt $attempt)."
+                break
+              }
+            } catch {
+              Write-Warning "github.com HTTPS check failed on attempt $attempt"
+              Start-Sleep -Seconds ([Math]::Min(10 * $attempt, 40))
+            }
+          }
+          if (-not $connected) {
+            throw "Runner cannot establish HTTPS connectivity to github.com port 443 after 5 attempts. Check network, DNS, firewall, VPN/proxy and runner connectivity."
+          }
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          fetch-retries: 3
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
