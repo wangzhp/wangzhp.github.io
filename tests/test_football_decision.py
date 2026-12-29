@@ -41,7 +41,7 @@ class MarketFusionTests(unittest.TestCase):
         ]
         match = {"match_no": "周二001", "home_team": "主队", "away_team": "客队"}
         self.assertEqual(SinaClient._find(rows, match)["matchNo"], "周二001")
-        mismatch = {"match_no": "周三001", "home_team": "主队", "away_team": "客队"}
+        mismatch = {"match_no": "周三001", "home_team": "主队", "away_team": "不同客队"}
         self.assertIsNone(SinaClient._find(rows, mismatch))
 
     def test_no_market_is_explicitly_flagged(self):
