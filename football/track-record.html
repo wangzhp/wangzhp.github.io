@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>历史战绩与模型诊断 · 足球竞彩 AI 分析助手</title>
+<link rel="stylesheet" href="assets/football.css">
+<style>
+.track-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:24px 0}.track-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.track-card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px}.track-card strong{display:block;font-size:24px;margin-top:6px}.track-table{width:100%;border-collapse:collapse;background:#fff;border-radius:12px;overflow:hidden;margin:14px 0}.track-table th,.track-table td{text-align:left;padding:12px;border-bottom:1px solid var(--line);font-size:13px}.track-table th{background:#f0f4fa}.track-note{font-size:12px;color:var(--muted);line-height:1.8}.bar{height:9px;background:#e9eef6;border-radius:8px;overflow:hidden;min-width:100px}.bar i{display:block;height:100%;background:#4776c7}
+@media(max-width:680px){.track-grid{grid-template-columns:repeat(2,1fr)}.track-table th,.track-table td{padding:8px;font-size:11px}}
+</style>
+</head>
+<body>
+<header><div class="wrap"><span class="eyebrow">FOOTBALL INTELLIGENCE · TRACK RECORD</span><h1>历史战绩与模型诊断</h1><p>模型、市场与融合概率分开复盘，避免只看单一命中率。</p><div id="updated">正在读取复盘数据…</div></div></header>
+<main class="wrap">
+<div class="track-head"><a href="index.html">← 返回赛事分析</a><span class="muted">仅统计已核验赛果</span></div>
+<div id="cards" class="track-grid"></div>
+<h2>模型 / 市场 / 融合对比</h2>
+<table class="track-table"><thead><tr><th>口径</th><th>方向命中率</th><th>Brier Score</th></tr></thead><tbody id="comparison"></tbody></table>
+<h2>置信度分层</h2>
+<table class="track-table"><thead><tr><th>预测最大概率</th><th>样本数</th><th>实际命中率</th><th>平均预测概率</th></tr></thead><tbody id="bins"></tbody></table>
+<p class="track-note">说明：命中率仅描述已结算样本，不代表未来命中概率。Brier Score 衡量概率误差，越低越好。分层样本量较小时波动很大；没有足够历史数据时显示“暂无”，不填充虚构数据。当前版本的融合权重可配置，需通过严格时间切分和样本外回测后再考虑调整。</p>
+<footer>Shadow 模式 · 不执行投注 · 仅供数据研究</footer>
+</main>
+<script>
+const pct=n=>n==null?"暂无":(Number(n)*100).toFixed(1)+"%";
+const num=n=>n==null?"暂无":Number(n).toFixed(4);
+async function load(){
+ try{
+  const r=await fetch("data/stats.json?t="+Date.now());if(!r.ok)throw Error("stats unavailable");
+  const s=await r.json();document.querySelector("#updated").textContent="更新时间："+(s.updated_at||"暂无")+" · 已复盘 "+(s.finished_matches||0)+" 场";
+  const cards=[["已复盘场次",s.finished_matches||0],["融合命中率",pct(s.final_accuracy??s.one_x_two_accuracy)],["融合 Brier",num(s.final_brier??s.mean_brier_score)]];
+  document.querySelector("#cards").innerHTML=cards.map(x=>'<div class="track-card"><span class="muted">'+x[0]+'</span><strong>'+x[1]+'</strong></div>').join("");
+  const rows=[["纯模型",s.model_accuracy,s.model_brier],["市场基准",s.market_accuracy,s.market_brier],["融合结果",s.final_accuracy??s.one_x_two_accuracy,s.final_brier??s.mean_brier_score]];
+  document.querySelector("#comparison").innerHTML=rows.map(x=>"<tr><td>"+x[0]+"</td><td>"+pct(x[1])+"</td><td>"+num(x[2])+"</td></tr>").join("");
+  const bins=s.calibration_bins||[];
+  document.querySelector("#bins").innerHTML=bins.length?bins.map(x=>'<tr><td>'+x.range+'</td><td>'+x.count+'</td><td>'+pct(x.accuracy)+'</td><td>'+pct(x.mean_confidence)+'</td></tr>').join(""):'<tr><td colspan="4">暂无可用分层数据</td></tr>';
+ }catch(e){document.querySelector("#updated").textContent="复盘数据暂不可用；请等待赛后复盘任务生成 stats.json。"}
+}
+load();
+</script>
+</body></html>
