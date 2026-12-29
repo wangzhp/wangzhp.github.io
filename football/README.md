@@ -13,7 +13,7 @@
 
 ## 数据源说明（重要）
 ### 1. 官方竞彩赛事
-已增加可选的竞彩网页面 JSON 上游适配器，读取竞彩网移动端赔率计算器使用的接口：`https://webapi.sporttery.cn/gateway/jc/football/getMatchCalculatorV1.qry`，请求玩法 `hhad,had,crs,ttg,hafu`。该接口没有正式公开 API 文档，可能变更或拒绝自动化访问；遇到 403/567 等错误时程序直接失败，不使用代理绕过限制。也可通过 `football/input/official_matches.json` 导入，或用 `FOOTBALL_OFFICIAL_JSON_URL` 提供你有权使用的 JSON 数据源。
+已增加可选的竞彩网页面 JSON 上游适配器，读取竞彩网移动端赔率计算器使用的接口：`https://webapi.sporttery.cn/gateway/uniform/football/getMatchCalculatorV1.qry`，仅传 `channel=c`，由接口返回 `had/hhad/crs/ttg/hafu` 全盘口；不再传 `poolCode`，以避免触发上游访问限制。该接口没有正式公开 API 文档，可能变更或拒绝自动化访问；遇到 403/567 等错误时程序直接失败，不使用代理绕过限制。也可通过 `football/input/official_matches.json` 导入，或用 `FOOTBALL_OFFICIAL_JSON_URL` 提供你有权使用的 JSON 数据源。
 
 默认关闭自动读取。若已确认使用方式符合竞彩网条款及数据使用要求，在仓库 Settings -> Secrets and variables -> Actions -> Variables 中新增 `FOOTBALL_SPORTTERY_AUTO_FETCH=true`。
 
