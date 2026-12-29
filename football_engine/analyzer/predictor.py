@@ -72,10 +72,13 @@ def analyze(match):
     away_xg = float(features.get("away_goal_expectation") or match.get("away_goal_expectation") or 1.10)
     result = predict(home_xg, away_xg)
     result.update(_markets(home_xg, away_xg, match.get("handicap", 0)))
-    market = _market_probabilities(match.get("odds"))
-    if market is None:
-        market = _market_probabilities(_provider_odds(features.get("market_odds")))
-    result["market_probabilities"] = market
+    official_market = _market_probabilities(match.get("odds"))
+    external_market = _market_probabilities(_provider_odds(features.get("market_odds")))
+    result["official_market_probabilities"] = official_market
+    result["external_market_probabilities"] = external_market
+    result["market_probabilities"] = official_market or external_market
+    if official_market and external_market:
+        result["market_probability_gap"] = {k: official_market[k] - external_market[k] for k in ("home", "draw", "away")}
     result["confidence"] = "medium" if features.get("features_verified") else "low"
     result["model_version"] = "poisson-form-v2"
     result["risk_notes"] = []
