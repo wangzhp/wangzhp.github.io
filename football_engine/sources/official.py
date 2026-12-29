@@ -1,7 +1,7 @@
 import json
 import urllib.parse
 import urllib.request
-from football_engine.config import INPUT_FILE, OFFICIAL_URL, SPORTTERY_AUTO_FETCH, SPORTTERY_API_URL
+from football_engine.config import INPUT_FILE, API_TEAM_MAPPING_FILE, OFFICIAL_URL, SPORTTERY_AUTO_FETCH, SPORTTERY_API_URL
 
 UA = ("Mozilla/5.0 (iPhone; CPU iPhone OS 16_0 like Mac OS X) AppleWebKit/605.1.15 "
       "(KHTML, like Gecko) Version/16.0 Mobile/15E148 Safari/604.1")
@@ -88,6 +88,14 @@ def load_matches():
         return []
     if not isinstance(rows, list):
         raise ValueError("官方赛事 JSON 必须是数组或包含 matches 数组")
+    mapping = {}
+    if API_TEAM_MAPPING_FILE.exists():
+        try:
+            mapping = json.loads(API_TEAM_MAPPING_FILE.read_text(encoding="utf-8"))
+        except (ValueError, OSError):
+            mapping = {}
+    team_ids = mapping.get("teams", {}) if isinstance(mapping, dict) else {}
+    fixture_ids = mapping.get("fixtures", {}) if isinstance(mapping, dict) else {}
     result, seen = [], set()
     for raw in rows:
         required = ("id", "match_no", "league", "kickoff", "home_team", "away_team")
@@ -108,8 +116,9 @@ def load_matches():
             "kickoff": str(raw["kickoff"]), "home_team": str(raw["home_team"]),
             "away_team": str(raw["away_team"]), "sporttery_home_team_id": raw.get("sporttery_home_team_id"),
             "sporttery_away_team_id": raw.get("sporttery_away_team_id"),
-            "api_home_team_id": raw.get("api_home_team_id"), "api_away_team_id": raw.get("api_away_team_id"),
-            "api_fixture_id": raw.get("api_fixture_id"), "handicap": float(raw.get("handicap", 0) or 0),
+            "api_home_team_id": raw.get("api_home_team_id") or team_ids.get(str(raw["home_team"])),
+            "api_away_team_id": raw.get("api_away_team_id") or team_ids.get(str(raw["away_team"])),
+            "api_fixture_id": raw.get("api_fixture_id") or fixture_ids.get(match_id), "handicap": float(raw.get("handicap", 0) or 0),
             "status": str(raw.get("status", "OPEN")).upper(), "odds": odds,
             "official_markets": raw.get("official_markets", {}),
             "betting_single": bool(raw.get("betting_single", False)),
