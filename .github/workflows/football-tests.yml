@@ -1,0 +1,26 @@
+name: Football Module Tests
+on:
+  pull_request:
+    paths:
+      - "football_engine/**"
+      - "scripts/football_*.py"
+      - "tests/test_football.py"
+      - "requirements-football.txt"
+  push:
+    branches: [main, feature/football-data-model-v2]
+    paths:
+      - "football_engine/**"
+      - "scripts/football_*.py"
+      - "tests/test_football.py"
+      - "requirements-football.txt"
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m unittest discover -s tests -v

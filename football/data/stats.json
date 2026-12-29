@@ -2,6 +2,8 @@
   "finished_matches": 0,
   "one_x_two_correct": 0,
   "one_x_two_accuracy": null,
+  "mean_brier_score": null,
+  "mean_log_loss": null,
   "evaluations": [],
   "note": "暂无已核验赛果"
-}\n
+}
