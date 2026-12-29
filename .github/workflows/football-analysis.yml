@@ -13,6 +13,7 @@ permissions:
 concurrency:
   group: repository-main-write
   cancel-in-progress: false
+  queue: max
 jobs:
   analyze:
     # Sporttery upstream may reject datacenter IPs. Use the existing Windows home runner.
