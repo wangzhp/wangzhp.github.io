@@ -40,7 +40,7 @@ function render(){
   '<br><b>预期进球：</b>'+fmt(p.expected_goals?.home)+' : '+fmt(p.expected_goals?.away)+
   '<br><b>主队近期：</b>'+form(hf)+'<br><b>客队近期：</b>'+form(af)+'<br><b>近年交锋：</b>'+(h2h.length?h2h.map(x=>esc(x.date)+' '+esc(x.home_team)+' '+esc(x.score)+' '+esc(x.away_team)).join('；'):'暂无交锋数据')+
   (odds?'<br><b>官方/参考去水概率：</b>主 '+pct(odds.home)+' · 平 '+pct(odds.draw)+' · 客 '+pct(odds.away)+'（来源：'+esc(odds.source)+'）':'<br><b>市场赔率：</b>暂无可用数据')+
-  (external?'<br><b>第三方市场概率：</b>主 '+pct(external.home)+' · 平 '+pct(external.draw)+' · 客 '+pct(external.away):'')+officialHtml+
+  (external?'<br><b>API-Football 市场概率：</b>主 '+pct(external.home)+' · 平 '+pct(external.draw)+' · 客 '+pct(external.away):'')+(sina?'<br><b>新浪辅助市场概率：</b>主 '+pct(sina.home)+' · 平 '+pct(sina.draw)+' · 客 '+pct(sina.away):'')+officialHtml+
   '<br><b>AI分析：</b>'+esc(a.summary||"未启用")+'</div>'+
   '<details><summary>查看伤停、首发和风险说明</summary><div class="detail"><b>伤停：</b>'+ (injury||"暂无已核验伤停数据")+
   '<br><b>首发：</b><br>'+(lineups||"暂无已公布首发")+
@@ -54,7 +54,7 @@ async function load(){
   $("#updated").textContent="数据更新时间："+(d.generated_at||"暂无")+" · 赛事："+matches.length+" · API-Football："+(ps.api_football_enabled?"已配置":"未配置");
   $("#metrics").innerHTML=[["赛事总数",matches.length],["开售赛事",matches.filter(x=>x.status==="OPEN").length],["正 EV 信号",matches.filter(x=>(x.decision?.positive_ev_directions||[]).length>0).length],["风险提示",matches.reduce((n,x)=>n+(x.decision?.risk_flags||[]).filter(f=>f.level==="warning").length,0)],["已复盘",s.finished_matches||0],["方向命中率",s.one_x_two_accuracy==null?"暂无":pct(s.one_x_two_accuracy)],["平均 Brier",s.mean_brier_score==null?"暂无":fmt(s.mean_brier_score)],["平均 LogLoss",s.mean_log_loss==null?"暂无":fmt(s.mean_log_loss)]].map(x=>'<div class="metric"><span class="muted">'+x[0]+'</span><strong>'+x[1]+'</strong></div>').join("");
   $("#stats").innerHTML=s.finished_matches?'已复盘 '+s.finished_matches+' 场；胜平负方向命中 '+s.one_x_two_correct+' 场；准确率 '+pct(s.one_x_two_accuracy)+'；Brier '+fmt(s.mean_brier_score)+'；LogLoss '+fmt(s.mean_log_loss)+'.':'暂无已核验赛果。';
-  $("#provider").textContent=ps.api_football_enabled?'API-Football 已启用，本次请求 '+(ps.requests_used||0)+' / '+(ps.request_limit||"-")+'。':'API-Football 未配置；球队近期数据、伤停、首发和赔率增强功能暂不可用。';
+  $("#provider").textContent=(ps.api_football_enabled?'API-Football 已启用，本次请求 '+(ps.requests_used||0)+' / '+(ps.request_limit||"-")+'。':'API-Football 未配置；球队近期数据、伤停、首发和赔率增强功能暂不可用。')+(ps.sina_enabled?' 新浪辅助源已启用，调用 '+(ps.sina_requests_used||0)+' 次。':' 新浪辅助源未启用。');
   render();
  }catch(e){$("#matches").innerHTML='<div class="empty">数据加载失败，请稍后刷新。</div>'}
 }
