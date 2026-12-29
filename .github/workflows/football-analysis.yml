@@ -23,7 +23,8 @@ jobs:
       FOOTBALL_SPORTTERY_AUTO_FETCH: ${{ vars.FOOTBALL_SPORTTERY_AUTO_FETCH }}
       OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
       API_FOOTBALL_KEY: ${{ secrets.API_FOOTBALL_KEY }}
-      API_FOOTBALL_MAX_CALLS: "75"
+      API_FOOTBALL_MAX_CALLS: "95"
+      API_FOOTBALL_FETCH_ODDS: ${{ vars.API_FOOTBALL_FETCH_ODDS }}
       OPENAI_BASE_URL: ${{ vars.OPENAI_BASE_URL }}
       OPENAI_MODEL: ${{ vars.OPENAI_MODEL }}
     steps:
@@ -31,6 +32,13 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Restore football provider cache
+        uses: actions/cache@v4
+        with:
+          path: football/.cache
+          key: football-api-cache-${{ runner.os }}-${{ github.run_id }}
+          restore-keys: |
+            football-api-cache-${{ runner.os }}-
       - name: Install dependencies
         run: python -m pip install -r requirements-football.txt
       - name: Analyze matches
