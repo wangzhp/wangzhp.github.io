@@ -55,6 +55,26 @@ class ProbabilityTests(unittest.TestCase):
         self.assertEqual(rows[0]["handicap"], -1)
         self.assertIn("crs", rows[0]["official_markets"])
 
+    def test_official_unified_payload_without_pool_code_schema(self):
+        payload = {"success": True, "value": {"matchInfoList": [{
+            "businessDate": "2026-12-30",
+            "subMatchList": [{
+                "matchNumStr": "周三001", "leagueAbbName": "测试联赛",
+                "matchDate": "2026-12-30", "matchTime": "20:00:00",
+                "homeTeamAbbName": "主队", "awayTeamAbbName": "客队",
+                "showSellStatus": "1",
+                "had": {"h": "2.10", "d": "3.20", "a": "3.40"},
+                "hhad": {"goalLine": "-1", "h": "3.10", "d": "3.20", "a": "2.10"},
+                "crs": {}, "ttg": {"s2": "3.50"}, "hafu": {}
+            }]
+        }]}}
+        rows = _normalize_sporttery(payload)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["id"], "2026-12-30_周三001")
+        self.assertEqual(rows[0]["home_team"], "主队")
+        self.assertEqual(rows[0]["status"], "OPEN")
+        self.assertEqual(rows[0]["odds"]["away"], 3.4)
+
     def test_official_odds_trend_parser(self):
         market = _odds_for({"h": "2.10", "hf": "1", "d": "3.20", "df": "0", "a": "3.40", "af": "-1", "updateTime": "12:30:00"})
         self.assertEqual(market["trends"], {"h": "up", "d": "flat", "a": "down"})
