@@ -30,6 +30,18 @@ class ProbabilityTests(unittest.TestCase):
         self.assertEqual(odds["home"], 2.1)
         self.assertEqual(odds["source"], "Test")
 
+    def test_market_source_precedence_is_consistent(self):
+        match = {
+            "odds": {},
+            "features": {
+                "sina_odds": {"home": 2.0, "draw": 3.0, "away": 4.0, "source": "sina_jczq"},
+                "market_odds": [{"market": "Match Winner", "bookmaker": "Book",
+                    "values": [{"value": "Home", "odd": "1.8"}, {"value": "Draw", "odd": "3.4"}, {"value": "Away", "odd": "4.5"}]}]
+            }
+        }
+        result = analyze(match)
+        self.assertEqual(result["market_probabilities"]["source"], "sina_jczq")
+
     def test_missing_data_low_confidence(self):
         p = analyze({})
         self.assertEqual(p["confidence"], "low")
