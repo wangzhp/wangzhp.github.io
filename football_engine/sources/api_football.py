@@ -118,8 +118,8 @@ def enrich_match(match, client):
         away_defence = (away_form["away"] or away_form)["goals_against_avg"]
         away_attack = (away_form["away"] or away_form)["goals_for_avg"]
         home_defence = (home_form["home"] or home_form)["goals_against_avg"]
-        details["home_xg"] = max(0.2, min(3.5, home_attack * 0.55 + away_defence * 0.45))
-        details["away_xg"] = max(0.2, min(3.5, away_attack * 0.55 + home_defence * 0.45))
+        details["home_goal_expectation"] = max(0.2, min(3.5, home_attack * 0.55 + away_defence * 0.45))
+        details["away_goal_expectation"] = max(0.2, min(3.5, away_attack * 0.55 + home_defence * 0.45))
     fixture_id = match.get("api_fixture_id")
     if fixture_id:
         details["injuries"] = _compact_injuries(client.get("injuries", {"fixture": fixture_id}, ttl_seconds=1800))
