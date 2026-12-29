@@ -15,10 +15,12 @@ concurrency:
   cancel-in-progress: false
 jobs:
   analyze:
-    runs-on: ubuntu-latest
+    # Sporttery upstream may reject datacenter IPs. Use the existing Windows home runner.
+    runs-on: [self-hosted, Windows, X64]
     timeout-minutes: 30
     env:
       FOOTBALL_OFFICIAL_JSON_URL: ${{ secrets.FOOTBALL_OFFICIAL_JSON_URL }}
+      FOOTBALL_SPORTTERY_AUTO_FETCH: ${{ vars.FOOTBALL_SPORTTERY_AUTO_FETCH }}
       OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
       API_FOOTBALL_KEY: ${{ secrets.API_FOOTBALL_KEY }}
       API_FOOTBALL_MAX_CALLS: "75"
@@ -29,27 +31,43 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: python -m pip install -r requirements-football.txt
+      - name: Install dependencies
+        run: python -m pip install -r requirements-football.txt
       - name: Analyze matches
         env:
           MATCH_ID: ${{ inputs.match_id }}
+        shell: pwsh
         run: |
-          if [ -n "$MATCH_ID" ]; then
-            python scripts/football_daily.py --match-id "$MATCH_ID"
-          else
+          if ($env:MATCH_ID -and $env:MATCH_ID.Trim()) {
+            python scripts/football_daily.py --match-id $env:MATCH_ID
+          } else {
             python scripts/football_daily.py
-          fi
+          }
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Update review statistics
         if: ${{ !inputs.match_id }}
-        run: python scripts/football_review.py
-      - run: python -m unittest discover -s tests
+        shell: pwsh
+        run: |
+          python scripts/football_review.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Run unit tests
+        shell: pwsh
+        run: |
+          python -m unittest discover -s tests
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Commit generated football data only
+        shell: pwsh
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add football/data
-          if ! git diff --cached --quiet; then
+          git diff --cached --quiet
+          if ($LASTEXITCODE -ne 0) {
             git commit -m "chore(football): update match analysis data"
             git pull --rebase origin main
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             git push
-          fi
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          } else {
+            Write-Output "No football data changes."
+          }
