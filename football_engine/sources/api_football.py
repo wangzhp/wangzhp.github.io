@@ -1,3 +1,4 @@
+import hashlib
 import json
 import time
 import urllib.parse
@@ -9,7 +10,7 @@ class ApiFootballClient:
         self.enabled = bool(API_FOOTBALL_KEY)
         self.calls = 0
         self.max_calls = API_FOOTBALL_MAX_CALLS
-        self.cache_dir = DATA_DIR / "provider_cache"
+        self.cache_dir = DATA_DIR.parent / ".cache"
         self.cache_dir.mkdir(parents=True, exist_ok=True)
         self.errors = []
 
@@ -17,7 +18,7 @@ class ApiFootballClient:
         if not self.enabled:
             return None
         query = urllib.parse.urlencode(sorted((k, str(v)) for k, v in params.items() if v is not None))
-        cache_key = endpoint.strip("/").replace("/", "_") + "_" + str(abs(hash(query))) + ".json"
+        cache_key = endpoint.strip("/").replace("/", "_") + "_" + hashlib.sha256(query.encode("utf-8")).hexdigest()[:20] + ".json"
         cache_path = self.cache_dir / cache_key
         if cache_path.exists():
             try:
