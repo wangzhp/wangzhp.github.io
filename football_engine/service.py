@@ -1,4 +1,4 @@
-from football_engine.sources.official import load_matches
+from football_engine.sources.official import load_matches, load_results
 from football_engine.sources.api_football import ApiFootballClient, enrich_match
 from football_engine.sources.sina import SinaClient
 from football_engine.analyzer.predictor import analyze
@@ -9,6 +9,7 @@ from football_engine.storage import read, write, now
 
 def run(match_id=None):
     matches = load_matches()
+    official_results = load_results()
     if match_id:
         matches = [m for m in matches if m["id"] == match_id]
         if not matches:
@@ -26,6 +27,8 @@ def run(match_id=None):
     for match in matches:
         features = {**enrich_match(match, client), **sina_client.enrich(match)}
         effective_match = dict(match)
+        if not effective_match.get("result") and official_results.get(str(match.get("match_no", ""))):
+            effective_match["result"] = official_results[str(match.get("match_no", ""))]
         if not effective_match.get("result") and features.get("sina_verified_result"):
             effective_match["result"] = features["sina_verified_result"]
         enriched = {**effective_match, "features": features}
@@ -77,5 +80,5 @@ def run(match_id=None):
     write("provider_status.json", {"api_football_enabled": client.enabled, "requests_used": client.calls,
           "request_limit": client.max_calls, "warnings": client.errors[-20:],
           "sina_enabled": sina_client.enabled, "sina_requests_used": sina_client.requests_used,
-          "sina_warnings": sina_client.errors[-20:], "updated_at": now()})
+          "sina_warnings": sina_client.errors[-20:], "official_results_count": len(official_results), "updated_at": now()})
     return len(analyzed)
