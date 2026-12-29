@@ -2,11 +2,13 @@ name: Daily Content Generation
 
 on:
   schedule:
-    # 北京时间每日 08:23、08:43、09:03 分三次错峰触发（UTC 时间）。
-    # 任意一次成功后，guard 会按北京时间自然日拦截后续重复触发。
+    # 北京时间 08:23 为主触发，之后每 15 分钟设置备用触发，覆盖 GitHub 偶发漏调度。
+    # guard 按北京时间自然日检查成功记录，首个成功后其余触发只执行轻量去重并退出。
     - cron: '23 0 * * *'  # 08:23 CST，主触发
-    - cron: '43 0 * * *'  # 08:43 CST，备用触发
-    - cron: '3 1 * * *'   # 09:03 CST，备用触发
+    - cron: '38 0 * * *'  # 08:38 CST，备用触发
+    - cron: '53 0 * * *'  # 08:53 CST，备用触发
+    - cron: '8 1 * * *'   # 09:08 CST，备用触发
+    - cron: '23 1 * * *'  # 09:23 CST，备用触发
   workflow_dispatch:
     inputs:
       trigger_reason:
