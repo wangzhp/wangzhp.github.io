@@ -7,7 +7,7 @@ on:
       - "tests/test_football.py"
       - "requirements-football.txt"
   push:
-    branches: [main]
+    branches: [main, feature/football-data-model-v2]
     paths:
       - "football_engine/**"
       - "scripts/football_*.py"
