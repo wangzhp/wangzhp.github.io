@@ -102,7 +102,7 @@ def _compact_odds(rows):
     return output[:30]
 
 def enrich_match(match, client):
-    home_id, away_id = match.get("home_team_id"), match.get("away_team_id")
+    home_id, away_id = match.get("api_home_team_id"), match.get("api_away_team_id")
     if not client.enabled:
         return {"provider": "not_configured", "features_verified": False}
     if not home_id or not away_id:
