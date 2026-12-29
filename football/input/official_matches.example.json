@@ -1,0 +1,19 @@
+{
+  "matches": [
+    {
+      "id": "20261230-001",
+      "match_no": "001",
+      "league": "英超",
+      "kickoff": "2026-12-30T20:00:00+08:00",
+      "home_team": "主队名称",
+      "away_team": "客队名称",
+      "home_team_id": 33,
+      "away_team_id": 34,
+      "api_fixture_id": 123456,
+      "handicap": -1,
+      "status": "OPEN",
+      "source": "sporttery_official",
+      "source_url": "https://www.sporttery.cn/"
+    }
+  ]
+}
