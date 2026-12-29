@@ -155,34 +155,33 @@ def load_matches():
         })
     return result
 
-def load_results():
-    """Fetch settled full-time scores from the official Sporttery result endpoint.
+def _normalize_sporttery_results(payload):
+    groups = payload.get("value", {}).get("matchResultList", [])
+    if not isinstance(groups, list):
+        raise ValueError("竞彩网 matchResultList 不是数组")
+    results = {}
+    for raw in groups:
+        match_no = str(raw.get("matchNumStr") or raw.get("matchNum") or "")
+        if not match_no or raw.get("homeScore") in (None, "") or raw.get("awayScore") in (None, ""):
+            continue
+        try:
+            results[match_no] = {
+                "home": int(raw["homeScore"]), "away": int(raw["awayScore"]),
+                "source": "sporttery_official", "verified": True,
+            }
+        except (TypeError, ValueError):
+            continue
+    return results
 
-    Returns a mapping keyed by official match number. Failures are non-fatal so
-    the prediction run can continue; the caller can fall back to the optional
-    secondary result provider.
-    """
+
+def load_results():
+    """Fetch settled full-time scores from the official Sporttery result endpoint."""
     if not SPORTTERY_AUTO_FETCH:
         return {}
     url = "https://webapi.sporttery.cn/gateway/uniform/football/getMatchResultV1.qry"
     query = urllib.parse.urlencode({"channel": "c"})
     try:
         payload = _load_url(url + "?" + query, official=True)
-        groups = payload.get("value", {}).get("matchResultList", [])
-        if not isinstance(groups, list):
-            raise ValueError("竞彩网 matchResultList 不是数组")
-        results = {}
-        for raw in groups:
-            match_no = str(raw.get("matchNumStr") or raw.get("matchNum") or "")
-            if not match_no or raw.get("homeScore") in (None, "") or raw.get("awayScore") in (None, ""):
-                continue
-            try:
-                results[match_no] = {
-                    "home": int(raw["homeScore"]), "away": int(raw["awayScore"]),
-                    "source": "sporttery_official", "verified": True,
-                }
-            except (TypeError, ValueError):
-                continue
-        return results
+        return _normalize_sporttery_results(payload)
     except Exception:
         return {}
