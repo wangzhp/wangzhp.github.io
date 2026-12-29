@@ -68,8 +68,8 @@ def _provider_odds(market_odds):
 
 def analyze(match):
     features = match.get("features") or {}
-    home_xg = float(features.get("home_xg") or match.get("home_xg") or 1.45)
-    away_xg = float(features.get("away_xg") or match.get("away_xg") or 1.10)
+    home_xg = float(features.get("home_goal_expectation") or match.get("home_goal_expectation") or 1.45)
+    away_xg = float(features.get("away_goal_expectation") or match.get("away_goal_expectation") or 1.10)
     result = predict(home_xg, away_xg)
     result.update(_markets(home_xg, away_xg, match.get("handicap", 0)))
     market = _market_probabilities(match.get("odds"))
