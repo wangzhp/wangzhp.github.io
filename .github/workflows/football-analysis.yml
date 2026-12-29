@@ -16,7 +16,6 @@ concurrency:
   queue: max
 jobs:
   analyze:
-    # Run entirely on GitHub-hosted Linux runners; no local PC is required.
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -47,27 +46,18 @@ jobs:
       - name: Analyze matches
         env:
           MATCH_ID: ${{ inputs.match_id }}
-        shell: powershell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "& '{0}'"
         run: |
-          if ($env:MATCH_ID -and $env:MATCH_ID.Trim()) {
-            python scripts/football_daily.py --match-id $env:MATCH_ID
-          } else {
+          if [ -n "${MATCH_ID:-}" ]; then
+            python scripts/football_daily.py --match-id "$MATCH_ID"
+          else
             python scripts/football_daily.py
-          }
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          fi
       - name: Update review statistics
         if: ${{ !inputs.match_id }}
-        shell: powershell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "& '{0}'"
-        run: |
-          python scripts/football_review.py
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        run: python scripts/football_review.py
       - name: Run unit tests
-        shell: powershell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "& '{0}'"
-        run: |
-          python -m unittest discover -s tests
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        run: python -m unittest discover -s tests
       - name: Commit generated football data only
-        shell: powershell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "& '{0}'"
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
