@@ -1,6 +1,7 @@
 import unittest
 from football_engine.analyzer.market import fuse_probabilities, expected_value
 from football_engine.analyzer.decision import build_decision
+from football_engine.sources.sina import SinaClient
 
 class MarketFusionTests(unittest.TestCase):
     def test_fusion_normalizes_and_uses_configured_weights(self):
@@ -32,6 +33,16 @@ class MarketFusionTests(unittest.TestCase):
         self.assertEqual(result["stake"], 0)
         self.assertAlmostEqual(sum(result["final_probabilities"].values()), 1.0)
         self.assertIn("expected_value", result)
+
+    def test_sina_match_requires_exact_match_number_or_team_pair(self):
+        rows = [
+            {"matchNo": "周二001", "team1": "主队", "team2": "客队"},
+            {"matchNo": "周二002", "team1": "主队", "team2": "另一客队"},
+        ]
+        match = {"match_no": "周二001", "home_team": "主队", "away_team": "客队"}
+        self.assertEqual(SinaClient._find(rows, match)["matchNo"], "周二001")
+        mismatch = {"match_no": "周三001", "home_team": "主队", "away_team": "客队"}
+        self.assertIsNone(SinaClient._find(rows, mismatch))
 
     def test_no_market_is_explicitly_flagged(self):
         result = build_decision({}, {"home_win": 0.5, "draw": 0.3, "away_win": 0.2,
