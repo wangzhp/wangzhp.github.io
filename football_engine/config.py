@@ -16,7 +16,7 @@ API_FOOTBALL_BASE = os.getenv("API_FOOTBALL_BASE", "https://v3.football.api-spor
 API_FOOTBALL_MAX_CALLS = max(1, int(os.getenv("API_FOOTBALL_MAX_CALLS", "95")))
 API_FOOTBALL_FETCH_ODDS = os.getenv("API_FOOTBALL_FETCH_ODDS", "false").lower() in ("1", "true", "yes")
 MAX_GOALS = int(os.getenv("FOOTBALL_MAX_GOALS", "8"))
-FOOTBALL_MARKET_WEIGHT = max(0.0, min(1.0, float(os.getenv("FOOTBALL_MARKET_WEIGHT", "0.50"))))
-FOOTBALL_MIN_EV = max(-0.99, float(os.getenv("FOOTBALL_MIN_EV", "0.03")))
+FOOTBALL_MARKET_WEIGHT = max(0.0, min(1.0, float(os.getenv("FOOTBALL_MARKET_WEIGHT") or "0.50")))
+FOOTBALL_MIN_EV = max(-0.99, float(os.getenv("FOOTBALL_MIN_EV") or "0.03"))
 
 SINA_ENABLED = os.getenv("FOOTBALL_SINA_ENABLED", "false").lower() in ("1", "true", "yes")
