@@ -68,7 +68,7 @@ def send(sendkey, title, details):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--task", choices=("hot", "daily"), required=True)
+    parser.add_argument("--task", choices=("daily",), required=True)
     args = parser.parse_args()
 
     sendkey = os.getenv("SERVERCHAN_SENDKEY", "").strip()
@@ -76,35 +76,6 @@ def main():
         raise RuntimeError("缺少 GitHub Secret：SERVERCHAN_SENDKEY")
     if not sendkey.startswith("SCT"):
         raise RuntimeError("SERVERCHAN_SENDKEY 格式不正确，应为 SCT 开头的 Server酱 Turbo SendKey")
-
-    if args.task == "hot":
-        hot = load_json(ROOT / "data" / "hot.json")
-        updated = str(hot.get("update_time") or "")
-        if not updated:
-            raise RuntimeError("data/hot.json 缺少 update_time，拒绝发送成功通知")
-        wait_for_publish("hot", updated)
-        success_count = sum(
-            1 for status in (hot.get("status") or {}).values()
-            if isinstance(status, dict) and status.get("status") == "success"
-        )
-        total = len(hot.get("sources") or {})
-        link = SITE + "/"
-        failed_names = [
-            str(value.get("name") or key)
-            for key, value in (hot.get("status") or {}).items()
-            if isinstance(value, dict) and value.get("status") != "success"
-        ]
-        title = "热搜榜更新成功" if success_count == total else "热搜榜更新完成（部分平台异常）"
-        details = (
-            "全网热搜榜数据已更新。\n\n"
-            f"更新时间：{updated}\n"
-            f"本次成功采集平台：{success_count}/{total}\n"
-        )
-        if failed_names:
-            details += "异常平台：" + "、".join(failed_names) + "\n"
-        details += f"\n[打开热搜榜首页]({link})"
-        send(sendkey, title, details)
-        return
 
     daily = load_json(ROOT / "data" / "daily.json")
     date = str(daily.get("date") or datetime.now(CST).strftime("%Y-%m-%d"))
@@ -117,19 +88,13 @@ def main():
     wait_for_publish("daily", date)
     send(
         sendkey,
-        "每日热点日报生成成功",
+        "今日热点日报与文章已生成",
         f"日期：{date}\n"
-        f"日报条目：{daily.get('digest_count') or daily.get('topic_count') or 0}\n\n"
-        f"[查看当日日报并复制全文]({digest_url})"
+        f"日报条目：{daily.get('digest_count') or daily.get('topic_count') or 0}\n"
+        f"文章标题：{article.get('title', '')}\n\n"
+        f"[查看当日日报]({digest_url})\n\n"
+        f"[阅读 AI 热点文章]({article_url})"
     )
-    send(
-        sendkey,
-        "AI热点文章生成成功",
-        f"文章标题：{article.get('title', '')}\n"
-        f"日期：{date}\n\n"
-        f"[阅读文章并复制全文]({article_url})"
-    )
-
 
 if __name__ == "__main__":
     main()
