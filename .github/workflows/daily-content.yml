@@ -1,13 +1,12 @@
 name: Daily Content Generation
 
 on:
-  # 热搜采集成功提交 data/hot.json 后作为定时任务的兜底触发。
-  # guard 会限制在北京时间 08:20 之后，且当天尚无成功生成记录时才执行。
-  push:
-    branches:
-      - main
-    paths:
-      - data/hot.json
+  # 热搜工作流完成后作为 Cron 漏触发的兜底信号（workflow_run 不受 GITHUB_TOKEN push 限制）。
+  workflow_run:
+    workflows:
+      - Fetch Hot Search
+    types:
+      - completed
   schedule:
     # 北京时间 08:23 为主触发，之后每 15 分钟设置备用触发，覆盖 GitHub 偶发漏调度。
     # guard 按北京时间自然日检查成功记录，首个成功后其余触发只执行轻量去重并退出。
@@ -58,15 +57,22 @@ jobs:
               return;
             }
 
-            // 热搜数据提交是 schedule 漏触发时的兜底信号；北京时间 08:20 前不生成。
-            const now = Date.now();
-            const cstNow = new Date(now + 8 * 60 * 60 * 1000);
-            const cstHour = cstNow.getUTCHours();
-            const cstMinute = cstNow.getUTCMinutes();
-            if (context.eventName === "push" && (cstHour < 8 || (cstHour === 8 && cstMinute < 20))) {
-              core.info("热搜数据更新早于北京时间 08:20，跳过兜底生成。");
-              core.setOutput("should_run", "false");
-              return;
+            // 热搜工作流完成是 schedule 漏触发时的兜底信号；只接受成功采集且北京时间 08:20 后的事件。
+            if (context.eventName === "workflow_run") {
+              if (context.payload.workflow_run?.conclusion !== "success") {
+                core.info("热搜采集未成功，不触发日报文章生成。");
+                core.setOutput("should_run", "false");
+                return;
+              }
+              const now = Date.now();
+              const cstNow = new Date(now + 8 * 60 * 60 * 1000);
+              const cstHour = cstNow.getUTCHours();
+              const cstMinute = cstNow.getUTCMinutes();
+              if (cstHour < 8 || (cstHour === 8 && cstMinute < 20)) {
+                core.info("热搜采集完成早于北京时间 08:20，跳过兜底生成。");
+                core.setOutput("should_run", "false");
+                return;
+              }
             }
 
             // 按北京时间自然日判断，避免 UTC 日期边界造成误判。
