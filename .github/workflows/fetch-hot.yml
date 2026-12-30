@@ -54,7 +54,6 @@ jobs:
           HOT_FAIL_ON_PARTIAL: 'true'
           HOT_API_BASE: ${{ secrets.HOT_API_BASE }}
           HOT_NEWSNOW_BASE_URL: ${{ vars.HOT_NEWSNOW_BASE_URL }}
-          SERVERCHAN_SENDKEY: ${{ secrets.SERVERCHAN_SENDKEY }}
           PYTHONUTF8: '1'
         shell: bash
         run: |
