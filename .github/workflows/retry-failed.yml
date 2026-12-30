@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   retry-or-notify:
-    if: github.event.workflow_run.conclusion != 'success'
+    if: github.event.workflow_run.conclusion != 'success' && github.event.workflow_run.name == 'Daily Content Generation'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
