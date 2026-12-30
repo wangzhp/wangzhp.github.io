@@ -86,7 +86,7 @@ def main():
     if not api_key: raise RuntimeError("缺少 GitHub Secret：DASHSCOPE_API_KEY（阿里云百炼 API Key）")
     # 默认使用百炼北京地域兼容接口；如 API Key 属于其他地域，请设置 DASHSCOPE_BASE_URL 为该地域控制台提供的地址。
     base=(os.getenv("DASHSCOPE_BASE_URL","").strip() or "https://dashscope.aliyuncs.com/compatible-mode/v1").rstrip("/")
-    model=os.getenv("DASHSCOPE_MODEL","qwen3-vl-plus")
+    model=os.getenv("DASHSCOPE_MODEL","qwen3.7-plus")
 
     # 由模型跨平台合并同一事件，筛选最值得关注的 20 条热点；日报仅展示标题。
     digest_candidates=json.dumps(candidates[:180],ensure_ascii=False)
@@ -291,9 +291,9 @@ def main():
             raise RuntimeError(f"百炼模型 {model} 额度不足（HTTP {resp.status_code}，{error_code or 'quota'}）：{error_message}。请检查该模型当前地域的免费额度、有效期及付费设置。")
         raise RuntimeError(f"百炼 API 认证/权限异常（HTTP {resp.status_code}，{error_code or 'unknown'}）：{error_message}。请检查 API Key、地域及模型开通状态。")
     if resp.status_code == 404:
-        raise RuntimeError("百炼接口或模型不存在（HTTP 404）。请检查 DASHSCOPE_BASE_URL 和模型 ID qwen3-vl-plus。")
+        raise RuntimeError(f"百炼接口或模型不存在（HTTP 404）。请检查 DASHSCOPE_BASE_URL 和模型 ID {model}。")
     if resp.status_code == 429:
-        raise RuntimeError("百炼请求频率超限（HTTP 429）。请稍后重试，或检查 qwen3-vl-plus 的 RPM/TPM 限流。")
+        raise RuntimeError(f"百炼请求频率超限（HTTP 429）。请稍后重试，或检查 {model} 的 RPM/TPM 限流。")
     if not resp.ok:
         detail=resp.text[:1000].replace(api_key,"[已隐藏]")
         raise RuntimeError(f"百炼 API 请求失败（HTTP {resp.status_code}）：{detail}")
