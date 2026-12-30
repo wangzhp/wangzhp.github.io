@@ -83,9 +83,3 @@ jobs:
         run: |
           echo "::error::热搜采集在内部重试后仍未完整成功；可用数据已先提交，现触发工作流级自动重试。"
           exit 1
-
-      - name: Wait for GitHub Pages and send success notification
-        timeout-minutes: 8
-        env:
-          SERVERCHAN_SENDKEY: ${{ secrets.SERVERCHAN_SENDKEY }}
-        run: python scripts/notify_success.py --task hot
