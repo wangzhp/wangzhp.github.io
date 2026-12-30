@@ -1,6 +1,13 @@
 name: Daily Content Generation
 
 on:
+  # 热搜采集成功提交 data/hot.json 后作为定时任务的兜底触发。
+  # guard 会限制在北京时间 08:20 之后，且当天尚无成功生成记录时才执行。
+  push:
+    branches:
+      - main
+    paths:
+      - data/hot.json
   schedule:
     # 北京时间 08:23 为主触发，之后每 15 分钟设置备用触发，覆盖 GitHub 偶发漏调度。
     # guard 按北京时间自然日检查成功记录，首个成功后其余触发只执行轻量去重并退出。
@@ -44,11 +51,21 @@ jobs:
           script: |
             // 普通手动触发允许主动重生成；schedule 和 watchdog 补跑必须检查当天成功记录。
             const triggerReason = context.payload.inputs?.trigger_reason || "manual";
-            const isWatchdogDispatch = context.eventName === "workflow_dispatch" && triggerReason === "watchdog";
-            const shouldCheckDuplicate = context.eventName === "schedule" || isWatchdogDispatch;
-            if (!shouldCheckDuplicate) {
+            const isManualDispatch = context.eventName === "workflow_dispatch" && triggerReason !== "watchdog";
+            if (isManualDispatch) {
               core.info("普通手动触发，允许重新生成当天内容。");
               core.setOutput("should_run", "true");
+              return;
+            }
+
+            // 热搜数据提交是 schedule 漏触发时的兜底信号；北京时间 08:20 前不生成。
+            const now = Date.now();
+            const cstNow = new Date(now + 8 * 60 * 60 * 1000);
+            const cstHour = cstNow.getUTCHours();
+            const cstMinute = cstNow.getUTCMinutes();
+            if (context.eventName === "push" && (cstHour < 8 || (cstHour === 8 && cstMinute < 20))) {
+              core.info("热搜数据更新早于北京时间 08:20，跳过兜底生成。");
+              core.setOutput("should_run", "false");
               return;
             }
 
@@ -164,6 +181,7 @@ jobs:
           exit 1
 
       - name: Wait for GitHub Pages and send success notifications
+        continue-on-error: true
         timeout-minutes: 8
         env:
           SERVERCHAN_SENDKEY: ${{ secrets.SERVERCHAN_SENDKEY }}
