@@ -20,8 +20,6 @@ jobs:
     steps:
       - name: Retry failed run or send final failure notification
         uses: actions/github-script@v7
-        env:
-          SERVERCHAN_SENDKEY: ${{ secrets.SERVERCHAN_SENDKEY }}
         with:
           script: |
             const run = context.payload.workflow_run;
@@ -30,34 +28,9 @@ jobs:
             const runUrl = run.html_url || `https://github.com/${context.repo.owner}/${context.repo.repo}/actions/runs/${run.id}`;
 
             async function sendFailureNotification(title, details) {
-              const key = (process.env.SERVERCHAN_SENDKEY || "").trim();
-              if (!key) {
-                core.warning("未配置 SERVERCHAN_SENDKEY，跳过最终失败通知；不影响重试工作流状态。");
-                return;
-              }
-
-              try {
-                const response = await fetch(
-                  "https://sctapi.ftqq.com/" + encodeURIComponent(key) + ".send",
-                  {
-                    method: "POST",
-                    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-                    body: new URLSearchParams({
-                      title: title.slice(0, 32),
-                      desp: details
-                    })
-                  }
-                );
-                const payload = await response.json();
-                if (!response.ok || payload.code !== 0) {
-                  core.warning("Server酱通知未发送成功：" + (payload.message || JSON.stringify(payload)));
-                  return;
-                }
-                core.info("最终失败通知发送成功。");
-              } catch (error) {
-                // 通知服务限流、超时或网络异常不应把重试/巡检工作流标记为失败。
-                core.warning("Server酱通知异常：" + error.message);
-              }
+              // 按用户通知策略：仅日报/文章成功生成时发送一条微信通知。
+              // 失败任务仍会自动重试，但不消耗 Server酱通知额度。
+              core.warning("任务失败通知已按策略关闭：" + title);
             }
 
             async function notifyFinalFailure(reason) {
